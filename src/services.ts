@@ -301,8 +301,8 @@ function byUrgency<T extends {status:string;severity?:string;updatedAt:string}>(
  * role the account already holds stays as it is (a Dean or Program Chair without Professor). Only a student has a section, and a section is one letter, like A. Answers the problem in words, or
  * nothing when the roles are fine.
  */
-const roleSets: readonly (readonly string[])[] = [['student'], ['student', 'organization'], ['organization'], ['professor'], ['professor', 'dean'], ['professor', 'chair'], ['secretary'], ['staff'], ['administrator']]
-const aloneRoles: readonly string[] = ['secretary', 'administrator', 'staff']
+const roleSets: readonly (readonly string[])[] = [['student'], ['student', 'organization'], ['organization'], ['professor'], ['professor', 'dean'], ['professor', 'chair'], ['secretary'], ['staff'], ['administrator'], ['alumni']]
+const aloneRoles: readonly string[] = ['secretary', 'administrator', 'staff', 'alumni']
 export function rolesProblem(roles: readonly string[], section?: string, current: readonly string[] = []) {
   const unique = new Set(roles)
   if (unique.size !== roles.length) return 'Choose each role once.'

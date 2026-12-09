@@ -2,8 +2,8 @@ import type { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 
 import { ulid } from './ids.js'
 import { renameAccountIds, renamedAccountIds } from './renames.js'
-import type { DomainTable } from './env.js'
-import { createDynamoRecordStore, RecordConflict, writeLimit, type RecordStore, type RecordWrite, type StoredRecord } from './records.js'
+import { isPortalTable, type DomainTable } from './env.js'
+import { createDynamoRecordStore, RecordConflict, TableMissing, writeLimit, type RecordStore, type RecordWrite, type StoredRecord } from './records.js'
 import { ApiError } from './services.js'
 import { caseFileStatus, createMemoryRepository, seed, type Collection, type Database, type Repository } from './store.js'
 
@@ -41,6 +41,14 @@ export const persisted: Record<Collection, DomainTable> = {
   photos: 'ccs_identity',
 }
 const stored = Object.keys(persisted) as Collection[]
+/**
+ * What a unit of work loads when it names no collections: every stored collection except those in the portal tables. A
+ * portal table may not be deployed yet (it comes with its own infrastructure release), so only a portal's own pages,
+ * which name their collections, read it; every other page keeps working without it.
+ */
+export const defaultCollections: readonly Collection[] = stored.filter((name) => !isPortalTable(persisted[name]))
+const notSetUp = () => new ApiError(503, 'This part of ACCS is not set up yet. Try again later.', 'NOT_SET_UP')
+const storeCall = <T>(call: () => Promise<T>) => call().catch((error: unknown) => { throw error instanceof TableMissing ? notSetUp() : error })
 // A unit of work that loses a version race runs again on fresh data, up to this many times in all.
 const attempts = 3
 
@@ -124,7 +132,7 @@ export function createRecordRepository(store: RecordStore): Repository {
 
   // ponytail: loads whole collections on every unit of work. Notifications, telemetry, and the audit trail grow without bound, so give
   // them a per-user key or a time window in the table once a page view slows down.
-  const load = async (names: readonly Collection[]) => Object.fromEntries(await Promise.all(names.map(async (name) => [name, await store.list(persisted[name], name)]))) as Loaded
+  const load = async (names: readonly Collection[]) => Object.fromEntries(await Promise.all(names.map(async (name) => [name, await storeCall(() => store.list(persisted[name], name))]))) as Loaded
 
   // A working copy: the per-instance state with the stored records laid over the seed. Collections that were not loaded throw when read.
   function open(loaded: Loaded) {
@@ -183,11 +191,11 @@ export function createRecordRepository(store: RecordStore): Repository {
   const conflict = () => new ApiError(409, 'Someone else changed this at the same time. Try again.', 'CONFLICT')
 
   return {
-    async view(work, names = stored) {
+    async view(work, names = defaultCollections) {
       const { db } = open(await load(names))
       return work({ read: () => db, nextId: () => { throw new Error('A read-only view cannot allocate IDs.') } })
     },
-    transact: (work, names = stored) => exclusive(async () => {
+    transact: (work, names = defaultCollections) => exclusive(async () => {
       for (let attempt = 1; ; attempt++) {
         const state = open(await load(names))
         const result = work({ read: () => state.db, nextId })
@@ -195,7 +203,7 @@ export function createRecordRepository(store: RecordStore): Repository {
         try {
           for (let from = 0; from < writes.length; from += writeLimit) {
             try {
-              await store.write(writes.slice(from, from + writeLimit))
+              await storeCall(() => store.write(writes.slice(from, from + writeLimit)))
             } catch (error) {
               // Earlier transactions are already stored, and running the work again would repeat them.
               if (error instanceof RecordConflict && from > 0) throw conflict()

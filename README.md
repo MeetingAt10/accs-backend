@@ -69,6 +69,20 @@ One item per record: `PK = STATE#<collection>`, `SK` the record ID, `data` the r
 - Every `view` and action loads all 25 collections (one parallel query each) unless it names fewer. The session check on every authenticated request names only `restrictions`. Notifications, telemetry, and the audit trail grow without bound; they need a per-user key or a time window before the pilot gets large.
 - A post is one record, so comments racing on the same post retry, and can reach the `409`. A cycle that generates more than 100 assignments is written in several transactions, so that change is not atomic.
 
+### Portal tables and the daily job (9 December 2026)
+
+The proposal's portals each get a table of their own: `ccs_services` (Request Forms), `ccs_laboratory` (Lab Equipment), `ccs_archive` (Capstone Archive), `ccs_news` (CCS News and documents) and `ccs_alumni` (Alumni). They are listed in `portalTables` (`src/env.ts`) and come with their own infrastructure release, so a stack may run before they exist:
+
+- A unit of work that names no collections loads `defaultCollections`: every stored collection except those in a portal table. Only a portal's own pages, which name their collections, read a portal table, so every other page keeps working without it.
+- A table DynamoDB does not have (`ResourceNotFoundException`, on a read or a write) is reported as `TableMissing`, and the request answers `503 NOT_SET_UP` ("This part of ACCS is not set up yet").
+- No collection lives in a portal table yet; each portal adds its own as it is built.
+
+Portal files reuse the class material upload flow and its bucket, under `materials/<area>/<record>/<file>/<name>` (`portalFiles`, `portalFileProblem` and `portalFileKey` in `src/material-storage.ts`): request attachments (PDF or pictures, 10 MB, five per request), laboratory photos (10 MB), capstone papers (PDF, 20 MB), news pictures (10 MB) and documents (the class material types, 25 MB).
+
+Once a day an EventBridge rule invokes the Lambda with `{ "source": "accs.scheduler", "task": "daily" }`. The handler runs `runDailyJob` (`src/jobs.ts`) on the app's repository, with the accounts laid over it first, instead of passing the event to Express, and logs the result. Each task in `dailyTasks` runs in turn, and a task that fails is recorded without stopping the others. The list is empty until the Lab Equipment portal adds its due-date reminders.
+
+Portal pages take the IDs P55 to P99. The `alumni` role (Alumni) is a single-role account that, for now, reaches only its own account; each alumni portal adds its permissions.
+
 Four collections stay on the seed, per instance: `users` (accounts come from the auth store below), `spaces` (only changed from the auth store), and `organizations` and `offenses` (no route writes them). `src/records.ts` holds the small `RecordStore` interface (`list`, `write`), its DynamoDB implementation, and an in-memory one the tests use to run two app instances over one store.
 
 ## Accounts and sign-in

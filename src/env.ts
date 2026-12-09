@@ -43,6 +43,13 @@ const schema = z.object({
 export const env = schema.parse(process.env)
 export const onLambda = !!process.env.AWS_LAMBDA_FUNCTION_NAME
 
-// The twelve DOC006 domain tables.
-export type DomainTable = 'ccs_identity' | 'ccs_academic' | 'ccs_community' | 'ccs_messaging' | 'ccs_moderation' | 'ccs_scheduling' | 'ccs_grievance' | 'ccs_evaluation' | 'ccs_discipline' | 'ccs_notification' | 'ccs_assistant' | 'ccs_audit'
+/**
+ * The tables for the proposal's portals (9 December 2026): Request Forms, Lab Equipment, Capstone Archive, CCS News and
+ * documents, Alumni. They come with their own infrastructure release, so a stack can run before they exist (`persist.ts`).
+ */
+export const portalTables = ['ccs_services', 'ccs_laboratory', 'ccs_archive', 'ccs_news', 'ccs_alumni'] as const
+export type PortalTable = (typeof portalTables)[number]
+// The twelve DOC006 domain tables, then the portal tables.
+export type DomainTable = 'ccs_identity' | 'ccs_academic' | 'ccs_community' | 'ccs_messaging' | 'ccs_moderation' | 'ccs_scheduling' | 'ccs_grievance' | 'ccs_evaluation' | 'ccs_discipline' | 'ccs_notification' | 'ccs_assistant' | 'ccs_audit' | PortalTable
+export const isPortalTable = (table: DomainTable): table is PortalTable => (portalTables as readonly string[]).includes(table)
 export const tableName = (table: DomainTable) => (env.TABLE_PREFIX ? `${env.TABLE_PREFIX}${table}` : undefined)

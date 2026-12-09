@@ -34,6 +34,35 @@ export function attachedFileRule(contentType: string, onPost: boolean) {
   const extensions = messageFileTypes[contentType]
   return extensions ? { extensions, maxBytes: messageFileMaxBytes } : undefined
 }
+/**
+ * Files for the proposal's portals (9 December 2026). Each portal keeps its files under its own folder in `materials/`,
+ * the only prefix the API may write in the bucket (accs-architecture, the API role's S3 policy):
+ * - requests: attachments on a request form, PDF or pictures, 10 MB each, five per request;
+ * - laboratory: equipment and damage photos, 10 MB;
+ * - archive: capstone papers, PDF only, 20 MB;
+ * - news: cover pictures, 10 MB; documents: the class material types, 25 MB.
+ */
+const pictureTypes: Readonly<Record<string, readonly string[]>> = { 'image/png': ['png'], 'image/jpeg': ['jpg', 'jpeg'], 'image/webp': ['webp'] }
+export const portalFiles = {
+  requests: { types: { 'application/pdf': ['pdf'], ...pictureTypes }, maxBytes: 10 * 1024 * 1024, perRecord: 5 },
+  laboratory: { types: pictureTypes, maxBytes: 10 * 1024 * 1024, perRecord: 1 },
+  archive: { types: { 'application/pdf': ['pdf'] }, maxBytes: 20 * 1024 * 1024, perRecord: 1 },
+  news: { types: pictureTypes, maxBytes: 10 * 1024 * 1024, perRecord: 1 },
+  documents: { types: materialFileTypes, maxBytes: materialMaxBytes, perRecord: 1 },
+} as const satisfies Record<string, { types: Readonly<Record<string, readonly string[]>>; maxBytes: number; perRecord: number }>
+export type PortalFileArea = keyof typeof portalFiles
+/** Why a portal file is refused, in words, or undefined when its type, extension and size are allowed. */
+export function portalFileProblem(area: PortalFileArea, file: { fileName: string; contentType: string; size: number }) {
+  const rule = portalFiles[area]
+  const extensions = (rule.types as Readonly<Record<string, readonly string[]>>)[file.contentType]
+  const extension = file.fileName.toLowerCase().split('.').pop() ?? ''
+  if (!extensions || !extensions.includes(extension)) return `This file type isn't accepted here. Use ${[...new Set(Object.values(rule.types).flat())].map((e) => e.toUpperCase()).join(', ')}.`
+  if (!Number.isInteger(file.size) || file.size <= 0) return 'The file is empty.'
+  if (file.size > rule.maxBytes) return `The file is larger than ${rule.maxBytes / 1024 / 1024} MB.`
+  return undefined
+}
+/** Where a portal file is stored: materials/<area>/<record ID>/<file ID>/<safe file name>. */
+export const portalFileKey = (area: PortalFileArea, recordId: string, fileId: string, fileName: string) => `materials/${area}/${safeFileName(recordId)}/${safeFileName(fileId)}/${safeFileName(fileName)}`
 export const uploadUrlSeconds = 600
 export const downloadUrlSeconds = 300
 
