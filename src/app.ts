@@ -8,7 +8,7 @@ import { type AuthData, type AuthStore, AuthStoreConflict, createAuthStore, defa
 import { env, onLambda, tableName } from './env.js'
 import { actionRequestSchema, actionResponseSchema, changePasswordSchema, completeFirstLoginSchema, emptyBodySchema, errorResponseSchema, forgotPasswordSchema, healthResponseSchema, idParamsSchema, pageQuerySchema, pageResponseSchema, resetPasswordSchema, sessionResponseSchema, signInSchema, type User } from './schemas.js'
 import { createNewConcernMailer, createResetMailer, createSesInviteMailer, type NewConcernMailer, type ResetCodeMailer } from './mail.js'
-import { accountRouter, applyAccounts, recordAudit, saveAccountChange, saveProfileChange, setOwnCredentials, unsentMailer, type InviteMailer } from './accounts.js'
+import { accountRouter, applyAccounts, recordAudit, saveAccountChange, saveGraduates as saveGraduatesTo, saveProfileChange, setOwnCredentials, unsentMailer, type GraduateChange, type InviteMailer } from './accounts.js'
 import { hasPermission, setApprovedOverrides } from './access.js'
 import { devRouter, devToolboxEnabled, isDevToolboxCall, type Stack } from './dev.js'
 import { send } from './http.js'
@@ -71,6 +71,8 @@ export function createApp(repository:Repository=createRepository({nodeEnv:env.NO
   const findUser=(ident:string)=>{const key=currentAccountId(ident.trim().toUpperCase()).toLowerCase();return repository.view(unit=>unit.read().users.find(u=>u.active&&(u.email.toLowerCase()===key||u.id.toLowerCase()===key||u.studentId?.toLowerCase()===key||u.username?.toLowerCase()===key)),[])}
   // A role change made on the administrator's pages is saved to the auth store too, so it holds on every instance.
   const saveAccount=async(change:AccountChange)=>saveAccountChange(authStore,await repository.view(unit=>unit.read().users,[]),await repository.view(unit=>unit.read().spaces,[]),change)
+  // Marking graduates (or undoing a mark) on the alumni portal changes accounts, so it is saved to the auth store too.
+  const saveGraduates=async(changes:GraduateChange[])=>saveGraduatesTo(authStore,await repository.view(unit=>unit.read().users,[]),await repository.view(unit=>unit.read().spaces,[]),changes)
   const saveProfile=async(id:string,change:ProfileChange)=>saveProfileChange(authStore,await repository.view(unit=>unit.read().users,[]),id,change)
   // Only the seeded demo accounts fall back to the shared seed password, until they set their own. Every other account has a stored credential.
   const credentialFor=(user:User,data:AuthData)=>data.credentials[user.id]??formerAccountIds(user.id).map(id=>data.credentials[id]).find(Boolean)??(demoUserIds.has(user.id)?defaultHash():undefined)
@@ -220,7 +222,7 @@ export function createApp(repository:Repository=createRepository({nodeEnv:env.NO
   app.post('/api/messages/uploads',async(req,res)=>{send(res,actionResponseSchema,{ok:true,message:'Upload the file to the address given, then send the message.',record:await startMessageUpload(res.locals.user as User,req.body,materialStorage)})})
   app.get('/api/threads/:threadId/messages/:messageId/files/:fileId',async(req,res)=>{const url=await messageFileUrl(repository,res.locals.user as User,materialId.parse(req.params.threadId),materialId.parse(req.params.messageId),materialId.parse(req.params.fileId),req.query.inline==='1',materialStorage);if(req.query.format==='json'){send(res,actionResponseSchema,{ok:true,message:'File link ready.',record:{url}});return}res.redirect(302,url)})
   app.post('/api/pages/:pageId/actions',async(req,res)=>{const {pageId}=idParamsSchema.parse(req.params);const body=actionRequestSchema.parse(req.body)
-    const result=await performAction(repository,res.locals.user as User,pageId,body,saveAccount,saveProfile,sendMail,materialStorage)
+    const result=await performAction(repository,res.locals.user as User,pageId,body,saveAccount,saveProfile,sendMail,materialStorage,saveGraduates)
     // A decided permission request changes what is in force: store the approved set beside the accounts for every instance.
     // Only the decided key is written over what is stored, so a concurrent decision on another instance (another key) is
     // kept, and a store write retried after a conflict runs on the newer copy. Approved keys this instance's records hold

@@ -44,6 +44,10 @@ export const persisted: Record<Collection, DomainTable> = {
   // Lab Equipment (proposal). Only its pages and the daily reminders name them.
   equipment: 'ccs_laboratory',
   loans: 'ccs_laboratory',
+  // The alumni portal (Phase 4). Only its pages and the graduate marking name them.
+  alumniProfiles: 'ccs_alumni',
+  tracerRounds: 'ccs_alumni',
+  tracerResponses: 'ccs_alumni',
 }
 const stored = Object.keys(persisted) as Collection[]
 /**
