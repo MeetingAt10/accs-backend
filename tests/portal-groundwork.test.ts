@@ -59,6 +59,13 @@ describe('portal tables', () => {
     await expect(failing(missing).write([{ table: 'ccs_news', collection: 'news', id: 'N-1', data: '{}' }, { table: 'ccs_news', collection: 'news', id: 'N-2', data: '{}' }])).rejects.toMatchObject({ tables: ['ccs_news'] })
     const other = Object.assign(new Error('Throttled'), { name: 'ProvisionedThroughputExceededException' })
     await expect(failing(other).list('ccs_archive', 'papers')).rejects.toBe(other)
+    // Before the release, the API role has no permission on a portal table, so DynamoDB says access denied (9 December 2026).
+    const denied = Object.assign(new Error('not authorized to perform: dynamodb:Query'), { name: 'AccessDeniedException' })
+    await expect(failing(denied).list('ccs_laboratory', 'equipment')).rejects.toMatchObject({ tables: ['ccs_laboratory'] })
+    await expect(failing(denied).write([{ table: 'ccs_laboratory', collection: 'loans', id: 'L-1', data: '{}' }])).rejects.toBeInstanceOf(TableMissing)
+    // Access denied on a main table, or on a write that also touches one, is a real fault and stays an error.
+    await expect(failing(denied).list('ccs_identity', 'users')).rejects.toBe(denied)
+    await expect(failing(denied).write([{ table: 'ccs_laboratory', collection: 'loans', id: 'L-1', data: '{}' }, { table: 'ccs_audit', collection: 'audit', id: 'A-1', data: '{}' }])).rejects.toBe(denied)
   })
 })
 
