@@ -75,11 +75,11 @@ The proposal's portals each get a table of their own: `ccs_services` (Request Fo
 
 - A unit of work that names no collections loads `defaultCollections`: every stored collection except those in a portal table. Only a portal's own pages, which name their collections, read a portal table, so every other page keeps working without it.
 - A table DynamoDB does not have (`ResourceNotFoundException`, on a read or a write) is reported as `TableMissing`, and the request answers `503 NOT_SET_UP` ("This part of ACCS is not set up yet").
-- Each portal adds its own collections as it is built: `papers` (the Capstone Archive) is in `ccs_archive`.
+- Each portal adds its own collections as it is built: `papers` (the Capstone Archive) is in `ccs_archive`; `equipment` and `loans` (Lab Equipment) are in `ccs_laboratory`.
 
 Portal files reuse the class material upload flow and its bucket, under `materials/<area>/<record>/<file>/<name>` (`portalFiles`, `portalFileProblem` and `portalFileKey` in `src/material-storage.ts`): request attachments (PDF or pictures, 10 MB, five per request), laboratory photos (10 MB), capstone papers (PDF, 20 MB), news pictures (10 MB) and documents (the class material types, 25 MB).
 
-Once a day an EventBridge rule invokes the Lambda with `{ "source": "accs.scheduler", "task": "daily" }`. The handler runs `runDailyJob` (`src/jobs.ts`) on the app's repository, with the accounts laid over it first, instead of passing the event to Express, and logs the result. Each task in `dailyTasks` runs in turn, and a task that fails is recorded without stopping the others. The list is empty until the Lab Equipment portal adds its due-date reminders.
+Once a day an EventBridge rule invokes the Lambda with `{ "source": "accs.scheduler", "task": "daily" }`. The handler runs `runDailyJob` (`src/jobs.ts`) on the app's repository, with the accounts laid over it first, instead of passing the event to Express, and logs the result. Each task in `dailyTasks` runs in turn, and a task that fails is recorded without stopping the others. Its one task is the Lab Equipment reminders (below).
 
 Portal pages take the IDs P55 to P99. The `alumni` role (Alumni) is a single-role account that, for now, reaches only its own account; each alumni portal adds its permissions.
 
@@ -94,6 +94,17 @@ Page P55 (`src/archive.ts`, proposal Phase 2, decided 9 December 2026). It loads
 - **Managing:** a Program Chair adds and edits the papers of their own program, the Dean those of any program (`archive.manage`, actions `savePaper`, `publishPaper`, `withdrawPaper` with a reason, `deletePaper`). A paper starts as a draft and is published only once its PDF is confirmed. A paper that was ever published is withdrawn (hidden from readers, and can be published again), never deleted; only a draft is deleted, with its stored files. Every change goes to the audit trail.
 - **Uploading:** `POST /api/archive/papers/:id/upload` (`fileName`, `contentType`, `size`; PDF only, at most 20 MB) returns a signed PUT, then `POST /api/archive/papers/:id/upload/complete` checks the stored size and type and keeps a copy the upload address cannot reach, under `materials/archive/<paper>/<file>/<name>`. A published paper keeps its current PDF until a replacement is confirmed; the replaced file and the upload are then removed.
 - The seed has three made-up papers: one published per program (BSIT, BSCS, no PDF) and a BSIT draft.
+
+## Lab Equipment
+
+Pages P56 (the CCS laboratory staff, `lab.manage`) and P57 (borrowers: students, organizations, faculty, the Chairs, the Dean and the Secretary, `lab.borrow`; not alumni), in `src/lab.ts`. They load only `equipment` and `loans`.
+
+- **Equipment:** property tag (unique), name, category, location, condition (Good, Fair, Damaged), whether it may leave the laboratory, notes. Its status follows the loans and repairs: available, reserved, borrowed, under repair, retired. Editing the details never changes the status or condition.
+- **A loan:** a borrower requests an item for dates (from today, at most 14 days, at most 3 open requests and loans per person, one per item). The staff approve it (the item is reserved; a second overlapping approval is refused), hand it over (borrowed), and take it back with the condition it returned in. A borrower can cancel until it is handed over; the staff can reject with a reason. Borrowers see when an item is taken, not by whom.
+- **Damage:** returning an item as Damaged, or reporting damage on one in the laboratory, opens a repair and takes it out of borrowing; those holding an approved loan for it are told. Closing the repair as fixed makes it available again; writing it off retires it.
+- **Reminders** (the daily job, `sendLabReminders`): the borrower hears the day before the due date, on it, and every day it is overdue (urgent), at most once a campus day; every active Staff account gets one overdue summary a day. These notifications (kind `laboratory`) ignore mute settings.
+- Notifications go to the staff for a new request, and to the borrower for an approval, a rejection with its reason, and a reserved item going into repair. Every change is in the audit trail.
+- The seed has 11 made-up items and 5 loans: one overdue, one out, one approved, one waiting, one returned; one item under repair, one kept in the laboratory, one retired. It also has a demo alumni account, `QCU-ALUMNI-IT` (a BSIT graduate, seed password), which reaches its own account and the Capstone Archive.
 
 ## Accounts and sign-in
 

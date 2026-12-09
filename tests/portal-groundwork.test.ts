@@ -142,13 +142,14 @@ describe('the daily scheduled job', () => {
     const alumnus = newUser('ALUMNI-JOB', 'Job Alumnus', ['alumni'], { email: 'job.alumnus@example.com' }) as User
     const app = createApp(repository, { authStore: createMemoryAuthStore({ users: [alumnus] }) })
     const result = await (app.locals.runDaily as RunDaily)(new Date('2026-12-10T23:00:00.000Z'))
-    expect(result).toEqual({ task: 'daily', at: '2026-12-10T23:00:00.000Z', results: [] })
+    // The laboratory reminders are the daily task (lab.ts); the seeded loans are not due on this date.
+    expect(result).toEqual({ task: 'daily', at: '2026-12-10T23:00:00.000Z', results: [{ name: 'laboratory reminders', done: expect.any(Number) }] })
     expect(repository.read().users.some((u) => u.id === 'ALUMNI-JOB')).toBe(true)
   })
 
   it('is run by the Lambda handler for the scheduler event, without going through Express', async () => {
     const { handler } = await import('../src/lambda.js')
     const result = await handler({ source: 'accs.scheduler', task: 'daily' } as never, {} as never) as unknown as { task: string; results: unknown[] }
-    expect(result).toMatchObject({ task: 'daily', results: [] })
+    expect(result).toMatchObject({ task: 'daily', results: [{ name: 'laboratory reminders', done: 0 }] })
   })
 })

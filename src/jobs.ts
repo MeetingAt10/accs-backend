@@ -1,3 +1,4 @@
+import { sendLabReminders } from './lab.js'
 import type { Repository } from './store.js'
 
 // Scheduled work (9 December 2026, the proposal's portals). Once a day an EventBridge rule invokes the API's Lambda with
@@ -12,7 +13,7 @@ export const isScheduledEvent = (event: unknown): event is ScheduledEvent =>
 /** One piece of daily work. It returns how many things it did (reminders sent, records changed). */
 export type DailyTask = { name: string; run(repository: Repository, now: Date): Promise<number> }
 /** The daily work, in order. */
-export const dailyTasks: DailyTask[] = []
+export const dailyTasks: DailyTask[] = [{ name: 'laboratory reminders', run: sendLabReminders }]
 
 export type DailyResult = { task: 'daily'; at: string; results: ({ name: string; done: number } | { name: string; error: string })[] }
 
