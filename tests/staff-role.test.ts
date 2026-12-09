@@ -15,11 +15,11 @@ let app: ReturnType<typeof createApp>
 beforeEach(() => { repo = createMemoryRepository(); app = createApp(repo, { authStore: setUpAuthStore() }) })
 
 describe('the limited CCS Staff role', () => {
-  it('has exactly the feed, directory, own-profile and Capstone Archive reading permissions', () => {
+  it('has exactly the feed, directory, own-profile, Capstone Archive reading and Lab Equipment permissions', () => {
     expect(roles).toContain('staff')
     const user = repo.read().users.find((u) => u.id === staffId)!
-    expect(permissions(user).sort()).toEqual(['archive.read', 'directory.view', 'feed.read', 'self.manage'])
-    expect(Object.entries(permissionRoles).filter(([, who]) => who.includes('staff')).map(([key]) => key).sort()).toEqual(['archive.read', 'directory.view', 'feed.read', 'self.manage'])
+    expect(permissions(user).sort()).toEqual(['archive.read', 'directory.view', 'feed.read', 'lab.manage', 'self.manage'])
+    expect(Object.entries(permissionRoles).filter(([, who]) => who.includes('staff')).map(([key]) => key).sort()).toEqual(['archive.read', 'directory.view', 'feed.read', 'lab.manage', 'self.manage'])
   })
 
   it('signs in and opens the home, feed and directory, but not posting, cases, reports, evaluations or provisioning', async () => {

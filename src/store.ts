@@ -120,7 +120,7 @@ export type Audit = { id: string; at: string; actorId: string; action: string; m
 export type Moderation = { id: string; itemType: 'post' | 'comment' | 'message'; itemId: string; parentId: string; authorId: string; reporterId?: string; source: 'Filter' | 'User'; reason: string; excerpt: string; status: string; at: string; history: { at: string; actorId: string; decision: string; reason: string }[] }
 export type Database = {
   users: User[]; spaces: Space[]; organizations: Organization[]; posts: Post[]; threads: Thread[]; slots: Slot[]; consultations: Consultation[]; reports: Report[]; drafts: Record<string, Record<string, unknown>>; todos: { id: string; ownerId: string; title: string; date: string; done: boolean }[];
-  events: Event[]; cycles: Cycle[]; assignments: Assignment[]; restrictions: Restriction[]; referrals: Referral[]; strikes: Strike[]; strikeSettlements: StrikeSettlement[]; materials: Material[]; papers: Paper[]; loadSchedules: LoadEntry[]; offenses: { id: string; studentId: string; level: number; summary: string; decisionReference: string; actorRole: string; at: string; status: string }[]; goodMoral: { studentId: string; status: string; decisionSource: string; notes: string; actorId: string; at: string }[]; clusters: { id: string; program: string; title: string; reportIds: string[]; similarity: number; supporting: string; dissenting: string; phrases: string[]; status: string; history: { at: string; actorId: string; decision: string; reason: string }[] }[]; notifications: Notification[]; audit: Audit[]; moderation: Moderation[]; photos: Record<string, string>; settings: Record<string, { theme: string; density: string; priorities: Record<string, string> }>; permissionOverrides: Record<string, PermissionOverride | boolean>; telemetry: { id: string; at: string; category: string; durationMs: number; success: boolean }[]; followUps: { id: string; facultyId: string; actorId: string; note: string; at: string }[];
+  events: Event[]; cycles: Cycle[]; assignments: Assignment[]; restrictions: Restriction[]; referrals: Referral[]; strikes: Strike[]; strikeSettlements: StrikeSettlement[]; materials: Material[]; papers: Paper[]; equipment: Equipment[]; loans: Loan[]; loadSchedules: LoadEntry[]; offenses: { id: string; studentId: string; level: number; summary: string; decisionReference: string; actorRole: string; at: string; status: string }[]; goodMoral: { studentId: string; status: string; decisionSource: string; notes: string; actorId: string; at: string }[]; clusters: { id: string; program: string; title: string; reportIds: string[]; similarity: number; supporting: string; dissenting: string; phrases: string[]; status: string; history: { at: string; actorId: string; decision: string; reason: string }[] }[]; notifications: Notification[]; audit: Audit[]; moderation: Moderation[]; photos: Record<string, string>; settings: Record<string, { theme: string; density: string; priorities: Record<string, string> }>; permissionOverrides: Record<string, PermissionOverride | boolean>; telemetry: { id: string; at: string; category: string; durationMs: number; success: boolean }[]; followUps: { id: string; facultyId: string; actorId: string; note: string; at: string }[];
 }
 /** What domain rules see while they run. They stay synchronous, so one unit of work is never interleaved with another. */
 export interface UnitOfWork { read(): Database; nextId(prefix: string): string }
@@ -154,6 +154,23 @@ export type Paper = { id: string; title: string; authors: string[]; adviser?: st
   /** A PDF being uploaded, not yet confirmed; the confirmed one stays in place until it is. */
   upload?: { fileName: string; size: number; key: string; at: string } }
 /**
+ * Laboratory equipment (proposal, Lab Equipment portal, 9 December 2026), managed by the CCS laboratory staff. `status`
+ * follows the loans: reserved once a loan is approved, borrowed once it is handed over, back to available on return. An
+ * item under repair or retired cannot be borrowed.
+ */
+export type Equipment = { id: string; tag: string; name: string; category: string; location: string; condition: 'Good' | 'Fair' | 'Damaged'
+  status: 'available' | 'reserved' | 'borrowed' | 'repair' | 'retired'; borrowable: boolean; notes?: string; at: string; updatedAt: string
+  /** Damage reports and what was done about each one. */
+  repairs: { id: string; reportedAt: string; reportedBy: string; description: string; loanId?: string; status: 'open' | 'fixed' | 'writtenOff'; resolvedAt?: string; resolvedBy?: string; resolution?: string }[] }
+/** A request to borrow one item, from a student or faculty member, decided and tracked by the laboratory staff. Dates are campus dates. */
+export type Loan = { id: string; equipmentId: string; borrowerId: string; purpose: string; from: string; due: string
+  status: 'requested' | 'approved' | 'borrowed' | 'returned' | 'rejected' | 'cancelled'; at: string; updatedAt: string
+  history: { at: string; by: string; action: string; note?: string }[]
+  /** The condition the item came back in. */
+  returnedCondition?: Equipment['condition']
+  /** The campus date of the last due or overdue reminder, so the daily job sends at most one a day. */
+  remindedOn?: string }
+/**
  * A permission change for one role ("role:permission"), decided 20 November 2026: proposed by someone who manages roles,
  * approved or rejected by the Secretary (or the administrator, for the Secretary's own requests). `approved` is the value
  * in force; a new proposal waits beside it. A bare boolean is a proposal stored before approvals existed.
@@ -163,7 +180,7 @@ export type PermissionOverride = {
   proposal?: { allowed: boolean; by: string; at: string; reason?: string }
   decisions: { at: string; by: string; decision: 'Approved' | 'Rejected'; allowed: boolean; reason?: string }[]
 }
-export type Collection = 'reports' | 'consultations' | 'slots' | 'threads' | 'notifications' | 'audit' | 'posts' | 'moderation' | 'drafts' | 'events' | 'todos' | 'cycles' | 'assignments' | 'followUps' | 'restrictions' | 'referrals' | 'strikes' | 'strikeSettlements' | 'materials' | 'loadSchedules' | 'goodMoral' | 'clusters' | 'settings' | 'photos' | 'permissionOverrides' | 'telemetry' | 'organizations' | 'papers'
+export type Collection = 'reports' | 'consultations' | 'slots' | 'threads' | 'notifications' | 'audit' | 'posts' | 'moderation' | 'drafts' | 'events' | 'todos' | 'cycles' | 'assignments' | 'followUps' | 'restrictions' | 'referrals' | 'strikes' | 'strikeSettlements' | 'materials' | 'loadSchedules' | 'goodMoral' | 'clusters' | 'settings' | 'photos' | 'permissionOverrides' | 'telemetry' | 'organizations' | 'papers' | 'equipment' | 'loans'
 /**
  * The storage boundary. A backend does its I/O around the work: it loads, runs the work, then commits.
  * - `view`: read-only. Anything the work changes is discarded, and what it returns is detached from the store.
@@ -223,6 +240,42 @@ export const forumStudents: User[] = [
   // evaluations and consultations below. Login-only like the others. Section A is assumed; the subjects are his 1st semester load.
   user(kennyId, 'John Kenny Reyes', ['student'], { campus: 'SB', program: 'BSIT', section: 'A', year: 4, adviserId: 'QCU-PROF-IT', spaceIds: ['SUBJECT-IT4-AL102', 'SUBJECT-IT4-CAP101', 'SUBJECT-IT4-IAS102', 'SUBJECT-IT4-PRC101'] }),
 ]
+/** Made-up laboratory equipment in every state, for the Lab Equipment demo. */
+function demoEquipment(): Equipment[] {
+  const at = '2026-08-01T01:00:00.000Z'
+  const item = (id: string, tag: string, name: string, category: string, location: string, status: Equipment['status'], extra: Partial<Equipment> = {}): Equipment =>
+    ({ id, tag, name, category, location, condition: 'Good', status, borrowable: true, at, updatedAt: at, repairs: [], ...extra })
+  return [
+    item('EQ-0101', 'CCS-PROJ-01', 'Portable projector', 'Projector', 'Computer Laboratory 1', 'borrowed'),
+    item('EQ-0102', 'CCS-PROJ-02', 'Portable projector', 'Projector', 'Computer Laboratory 1', 'available'),
+    item('EQ-0103', 'CCS-LAP-01', 'Laptop (Core i5, 8 GB)', 'Computer', 'Computer Laboratory 2', 'borrowed'),
+    item('EQ-0104', 'CCS-LAP-02', 'Laptop (Core i5, 8 GB)', 'Computer', 'Computer Laboratory 2', 'reserved'),
+    item('EQ-0105', 'CCS-ARD-01', 'Arduino starter kit', 'Electronics kit', 'Computer Laboratory 2', 'available'),
+    item('EQ-0106', 'CCS-RPI-01', 'Raspberry Pi 4 kit', 'Electronics kit', 'Computer Laboratory 2', 'available', { condition: 'Fair', notes: 'Case cracked at one corner; works.' }),
+    item('EQ-0107', 'CCS-NET-01', 'Network cable tester', 'Networking', 'Networking Laboratory', 'available'),
+    item('EQ-0108', 'CCS-NET-02', 'Crimping tool set', 'Networking', 'Networking Laboratory', 'repair', { condition: 'Damaged', repairs: [{ id: 'REPAIR-0101', reportedAt: '2026-11-20T03:00:00.000Z', reportedBy: 'CCS-LAB-STAFF', description: 'Crimper jaw does not close fully.', status: 'open' }] }),
+    item('EQ-0109', 'CCS-CAM-01', 'Webcam (1080p)', 'Peripheral', 'Computer Laboratory 1', 'available'),
+    item('EQ-0110', 'CCS-SRV-01', 'Rack server (lab use only)', 'Computer', 'Networking Laboratory', 'available', { borrowable: false, notes: 'Stays in the laboratory.' }),
+    item('EQ-0111', 'CCS-PROJ-00', 'Old projector', 'Projector', 'Storage room', 'retired', { condition: 'Damaged', notes: 'Lamp burned out; written off.' }),
+  ]
+}
+/** Made-up loans: overdue, borrowed, approved, waiting, and returned. */
+function demoLoans(): Loan[] {
+  const loan = (id: string, equipmentId: string, borrowerId: string, purpose: string, from: string, due: string, status: Loan['status'], history: Loan['history'], extra: Partial<Loan> = {}): Loan =>
+    ({ id, equipmentId, borrowerId, purpose, from, due, status, at: history[0]!.at, updatedAt: history.at(-1)!.at, history, ...extra })
+  return [
+    loan('LOAN-0101', 'EQ-0101', 'QCU-STU-IT-A', 'Capstone defense rehearsal', '2026-12-03', '2026-12-08', 'borrowed', [
+      { at: '2026-12-02T02:00:00.000Z', by: 'QCU-STU-IT-A', action: 'Requested' }, { at: '2026-12-02T05:00:00.000Z', by: 'CCS-LAB-STAFF', action: 'Approved' }, { at: '2026-12-03T01:00:00.000Z', by: 'CCS-LAB-STAFF', action: 'Handed over' }]),
+    loan('LOAN-0102', 'EQ-0103', 'QCU-PROF-IT', 'Class demonstration, Data Structures', '2026-12-07', '2026-12-11', 'borrowed', [
+      { at: '2026-12-04T02:00:00.000Z', by: 'QCU-PROF-IT', action: 'Requested' }, { at: '2026-12-04T03:00:00.000Z', by: 'CCS-LAB-STAFF', action: 'Approved' }, { at: '2026-12-07T00:30:00.000Z', by: 'CCS-LAB-STAFF', action: 'Handed over' }]),
+    loan('LOAN-0103', 'EQ-0104', 'QCU-STU-CS', 'Thesis data collection', '2026-12-10', '2026-12-15', 'approved', [
+      { at: '2026-12-08T02:00:00.000Z', by: 'QCU-STU-CS', action: 'Requested' }, { at: '2026-12-08T06:00:00.000Z', by: 'CCS-LAB-STAFF', action: 'Approved' }]),
+    loan('LOAN-0104', 'EQ-0105', 'QCU-STU-IT-B', 'IoT project prototype', '2026-12-11', '2026-12-18', 'requested', [
+      { at: '2026-12-09T01:00:00.000Z', by: 'QCU-STU-IT-B', action: 'Requested' }]),
+    loan('LOAN-0105', 'EQ-0102', 'QCU-STU-IT-A', 'Organization seminar', '2026-11-12', '2026-11-13', 'returned', [
+      { at: '2026-11-10T02:00:00.000Z', by: 'QCU-STU-IT-A', action: 'Requested' }, { at: '2026-11-10T04:00:00.000Z', by: 'CCS-LAB-STAFF', action: 'Approved' }, { at: '2026-11-12T00:30:00.000Z', by: 'CCS-LAB-STAFF', action: 'Handed over' }, { at: '2026-11-13T09:00:00.000Z', by: 'CCS-LAB-STAFF', action: 'Returned', note: 'Good' }], { returnedCondition: 'Good' }),
+  ]
+}
 /** Made-up capstone papers for the demo archive, with no PDF: one published per program, and a draft. */
 function demoPapers(): Paper[] {
   const at = '2026-06-15T02:00:00.000Z'
@@ -262,6 +315,8 @@ export function seed(includeRoster = seedRoster): Database {
     // CCS Staff manage the college's computer laboratories (9 December 2026). Guidance, OSAS and the President's Office are
     // not in ACCS, so their demo accounts are gone.
     user('CCS-LAB-STAFF', 'Demo Laboratory Staff', ['staff'], { office: 'CCS Computer Laboratory', title: 'CCS laboratory staff', officeHours: 'Weekdays, 8:00 AM to 5:00 PM, CCS Computer Laboratory' }),
+    // A made-up graduate, to try the alumni portals (9 December 2026).
+    user('QCU-ALUMNI-IT', 'Demo Alumnus Juliet', ['alumni'], { campus: 'SB', program: 'BSIT', title: 'BSIT graduate, class of 2025', bio: 'Demo alumni account.' }),
     // Inactive until the Dean activates it. The email is a placeholder: activation can replace it.
     user('QCU-SECRETARY', 'CCS Secretary', ['secretary'], { active: false, email: 'secretary@example.invalid', office: 'CCS Office', title: 'CCS secretary', officeHours: 'Monday to Friday, 8:00 AM to 5:00 PM' }),
     ...forumStudents,
@@ -529,6 +584,8 @@ export function seed(includeRoster = seedRoster): Database {
     strikeSettlements: [],
     materials: [],
     papers: demoPapers(),
+    equipment: demoEquipment(),
+    loans: demoLoans(),
     loadSchedules: [], goodMoral: [],
     clusters: [{ id: 'CLUSTER-0101', program: 'BSIT', title: 'Lab schedule changes', reportIds: ['RPT-0241', 'RPT-0242', 'RPT-0243'], similarity: 86, supporting: 'Reports say students could not plan their lab work after the timetable changed.', dissenting: 'One report says a corrected notice was posted later.', phrases: ['lab timetable', 'schedule changes'], status: 'To review', history: [] }, { id: 'CLUSTER-0102', program: 'BSCS', title: 'BSCS lab schedule notices', reportIds: ['RPT-0248', 'RPT-0250'], similarity: 81, supporting: 'Both reports say lab schedule changes were announced late.', dissenting: 'The reports are about different weeks.', phrases: ['lab schedule', 'notice'], status: 'To review', history: [] }],
     notifications: [...users.map((u, index) => ({ id: `NOTIF-${index + 1}`, recipientId: u.id, kind: 'announcement', title: 'New college announcement', body: 'Final exams, clearance and grades. Open the feed to read it.', priority: 'normal', pageId: 'P04', at: t('2026-11-23', '01:00'), read: false })),

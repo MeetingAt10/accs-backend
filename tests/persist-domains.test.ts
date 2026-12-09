@@ -41,6 +41,7 @@ describe('where each collection is stored', () => {
       permissionOverrides: 'ccs_identity',
       photos: 'ccs_identity',
       papers: 'ccs_archive',
+      equipment: 'ccs_laboratory', loans: 'ccs_laboratory',
     })
   })
 })
