@@ -1,6 +1,6 @@
 // QA v5, batch A: roles, accounts and enrollment (decision D1: a student is a student, optionally also a CCS student
-// organization representative; faculty are professors, optionally also the Dean or a Program Chair; the Secretary, OSAS,
-// Guidance and the System Administrator hold their role alone).
+// organization representative; faculty are professors, optionally also the Dean or a Program Chair; the Secretary, CCS Staff
+// and the System Administrator hold their role alone). Guidance and OSAS were removed on 8 December 2026; their accounts are CCS Staff.
 import request from 'supertest'
 import { beforeEach, describe, expect, it } from 'vitest'
 
@@ -37,22 +37,22 @@ describe('A1: the role sets of D1', () => {
     const key = (set: string[]) => [...set].sort().join('+')
     const sets = roles.flatMap((role, at) => [[role], ...roles.slice(at + 1).map((other) => [role, other])])
     const accepted = sets.filter((set) => !rolesProblem(set) && !rolesProblem([...set].reverse())).map(key).sort()
-    expect(accepted).toEqual(['administrator', 'chair+professor', 'dean+professor', 'guidance', 'organization', 'osas', 'professor', 'secretary', 'student', 'organization+student'].sort())
+    expect(accepted).toEqual(['administrator', 'chair+professor', 'dean+professor', 'organization', 'professor', 'secretary', 'staff', 'student', 'organization+student'].sort())
   })
 
   it('names the reason in words', () => {
     expect(rolesProblem(['dean', 'secretary'])).toBe("CCS Secretary is a single-role account: it can't be combined with another role.")
-    expect(rolesProblem(['dean', 'osas'])).toBe("OSAS is a single-role account: it can't be combined with another role.")
-    expect(rolesProblem(['dean', 'administrator'])).toBe("System Administrator is a single-role account: it can't be combined with another role.")
+    expect(rolesProblem(['dean', 'staff'])).toBe("CCS Staff is a single-role account: it can't be combined with another role.")
+    expect(rolesProblem(['dean', 'administrator'])).toBe("System Admin is a single-role account: it can't be combined with another role.")
     expect(rolesProblem(['dean', 'chair'])).toMatch(/also a Professor/)
     expect(rolesProblem(['chair'])).toMatch(/also a Professor/)
-    expect(rolesProblem(['staff'])).toBe('CCS Staff is no longer assigned.')
+    expect(rolesProblem(['staff'])).toBeUndefined()
   })
 
   it('keeps a single role the account already holds, so the Dean, a chair and CCS Staff accounts that exist can be saved', () => {
     for (const role of ['dean', 'chair', 'staff']) expect(rolesProblem([role], undefined, [role])).toBeUndefined()
     expect(rolesProblem(['dean'], undefined, ['professor'])).toMatch(/also a Professor/)
-    expect(rolesProblem(['staff'], undefined, ['professor'])).toBe('CCS Staff is no longer assigned.')
+    expect(rolesProblem(['staff'], undefined, ['professor'])).toBeUndefined()
     // A pair outside D1 is never kept, even when the account holds it today.
     expect(rolesProblem(['dean', 'secretary'], undefined, ['dean', 'secretary'])).toMatch(/single-role account/)
   })
@@ -106,9 +106,11 @@ describe('A1: the role sets of D1', () => {
     const admin = await login('ACCS-ADMIN')
     expect((await setRoles(admin, 'QCU-CHAIR-CS', { roles: ['chair'], program: 'BSCS' })).status).toBe(200)
     expect((await setRoles(admin, 'QCU-STAFF-KEVIN-GARCIA', { roles: ['staff'] })).status).toBe(200)
-    // But no one else gets either role alone, and CCS Staff is not assigned any more (A3).
-    expect((await setRoles(admin, 'QCU-PROF-IT', { roles: ['staff'] })).body.error).toBe('CCS Staff is no longer assigned.')
+    // No one else becomes a Program Chair alone. CCS Staff is assigned again since 8 December 2026 (it holds the former
+    // Guidance, OSAS and President's Office accounts), always alone.
     expect((await setRoles(admin, 'QCU-PROF-IT', { roles: ['chair'], program: 'BSIT' })).status).toBe(400)
+    expect((await setRoles(admin, 'QCU-PROF-IT', { roles: ['staff'] })).status).toBe(200)
+    expect(rolesOf('QCU-PROF-IT')).toEqual(['staff'])
   })
 })
 

@@ -5,10 +5,17 @@ import { campusCodes, campusYearProblem, mainCampus } from './sections.js'
 import { passwordProblem } from './auth.js'
 
 // The CCS Staff role was removed on 11 November 2026 (#45) and came back limited to the feed, the directory and the own profile.
-export const roles = ['student', 'organization', 'professor', 'staff', 'chair', 'dean', 'administrator', 'guidance', 'osas', 'president', 'secretary'] as const
+// CCS Staff are the college's laboratory staff, not other QCU offices (9 December 2026).
+export const roles = ['student', 'organization', 'professor', 'staff', 'chair', 'dean', 'administrator', 'secretary'] as const
 export const roleSchema = z.enum(roles)
+/** Roles removed on 8 December 2026 (Guidance, OSAS, President's Office). Those offices are not in ACCS, not even as CCS Staff. */
+export const retiredRoles: readonly string[] = ['guidance', 'osas', 'president']
+/** A stored role list as it reads today: retired and unknown roles are dropped, each role once. */
+export function currentRoles(stored: readonly string[]): Role[] {
+  return [...new Set(stored)].filter((role): role is Role => (roles as readonly string[]).includes(role))
+}
 export type Role = z.infer<typeof roleSchema>
-export const roleLabels: Record<Role, string> = { student: 'Student', organization: 'CCS Student Organization', professor: 'Professor', staff: 'CCS Staff', chair: 'Program Chair', dean: 'Dean', administrator: 'System Administrator', guidance: 'Guidance', osas: 'OSAS', president: "President’s Office", secretary: 'CCS Secretary' }
+export const roleLabels: Record<Role, string> = { student: 'Student', organization: 'CCS Student Organization', professor: 'Professor', staff: 'CCS Staff', chair: 'Program Chair', dean: 'Dean', administrator: 'System Admin', secretary: 'CCS Secretary' }
 export const programs = ['BSIT', 'BSCS', 'BSIS'] as const
 /** The ways a student can choose to talk about a concern. */
 export const talkModes = ['chat', 'video', 'voice', 'face_to_face'] as const
@@ -227,7 +234,7 @@ export const actionPayloads = {
     place: z.string().trim().min(1).max(200).optional(),
   }).strict().refine(details => details.scheduledAt || details.meetingLink || details.place, { message: 'Add a time, a meeting link, or a place.' }),
   discloseIdentity: z.object({ office: z.string().min(1).optional() }).strict(),
-  caseAction: z.object({ type: z.enum(['respond', 'recordAction', 'escalate', 'transfer', 'resolve', 'close', 'convert', 'milestone', 'return']), update: text, nextStage: z.enum(['adviser', 'chair', 'dean', 'guidance', 'osas', 'executive']).optional() }).strict(),
+  caseAction: z.object({ type: z.enum(['respond', 'recordAction', 'escalate', 'resolve', 'close', 'convert', 'milestone']), update: text, nextStage: z.enum(['adviser', 'chair', 'dean']).optional() }).strict(),
   addNote: z.object({ body: text }).strict(),
   reviewCluster: z.object({ decision: z.enum(['confirmed', 'dismissed']) }).strict(),
   // An appointment (called a consultation in the API). The current screen sends a free `purpose`; the new one sends
@@ -270,8 +277,9 @@ export const actionPayloads = {
   changeRestrictionEnd: z.object({ until: date }).strict(),
   declineReferral: z.object({}).strict(),
   liftRestriction: z.object({}).strict(),
-  // The Dean recommends a strike on a case with the Dean; OSAS confirms or rejects it on the case at OSAS.
-  recommendStrike: z.object({ studentId: z.string().min(1), reportId: z.string().min(1), note: text.max(1000) }).strict(),
+  // The Dean records a strike on a case with the Dean, and it counts at once (decided 8 December 2026). A recommendation
+  // stored before then is confirmed or rejected by the Dean with decideStrike.
+  recordStrike: z.object({ studentId: z.string().min(1), reportId: z.string().min(1), note: text.max(1000) }).strict(),
   decideStrike: z.object({ strikeId: z.string().min(1), decision: z.enum(['confirm', 'reject']), note: z.string().trim().max(1000).default('') }).strict(),
   settleStrikes: z.object({ studentId: z.string().min(1), kind: z.enum(['letter', 'reprimand']), reference: text.max(100), note: z.string().max(1000).default('') }).strict(),
   referRestriction: z.object({ studentId: z.string(), change: z.enum(['Lift', 'Shorten', 'Extend', 'Review']), decisionReference: z.string().max(100).optional() }).strict(),
@@ -288,6 +296,6 @@ export const actionPayloads = {
   updateRoles: z.object({ roles: z.array(roleSchema).min(1), program: z.enum(programs).optional(), year: z.number().int().min(1).max(4).optional(), section: z.string().max(50).optional(), active: z.boolean().optional(), irregular: z.boolean().optional() }).strict(),
   updatePermission: z.object({ role: roleSchema, permission: z.string().min(1), allowed: z.boolean() }).strict(),
   decidePermission: z.object({ key: z.string().min(3).max(120), decision: z.enum(['approve', 'reject']) }).strict(),
-  moderate: z.object({ decision: z.enum(['keep', 'remove', 'warn', 'refer', 'dismiss', 'osas']), notifyAuthor: z.boolean().default(true) }).strict(),
+  moderate: z.object({ decision: z.enum(['keep', 'remove', 'warn', 'refer', 'dismiss', 'dean']), notifyAuthor: z.boolean().default(true) }).strict(),
 } satisfies Record<string, z.ZodType>
 export type ActionName = keyof typeof actionPayloads

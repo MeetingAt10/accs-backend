@@ -1,5 +1,5 @@
-// QA v5 C16: the records list follows the viewer's scope. A Chair sees only their program; Guidance sees only students
-// in Guidance or OSAS cases (an imported student with no case is not listed until one reaches the office).
+// QA v5 C16: the records list follows the viewer's scope. A Chair sees only their program; the Dean sees every CCS
+// student. (Guidance, which listed only students with a case at the office, was removed on 8 December 2026.)
 import request from 'supertest'
 import { beforeEach, expect, it } from 'vitest'
 
@@ -24,6 +24,7 @@ it('a Chair lists only students of their own program', async () => {
   }
 })
 
-it('Guidance lists fewer students than the Dean: only those with a case at the office', async () => {
-  expect((await students('QCU-GUIDANCE')).length).toBeLessThan((await students('QCU-FAC-PAULA-DELACRUZ')).length)
+it('the Dean lists the students of every program', async () => {
+  const programs = new Set((await students('QCU-FAC-PAULA-DELACRUZ')).map((s) => s.program))
+  expect([...programs]).toEqual(expect.arrayContaining(['BSIT', 'BSCS']))
 })

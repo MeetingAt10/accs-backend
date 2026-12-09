@@ -21,10 +21,11 @@ async function login(id: string) {
 }
 
 describe('the System Administrator (issue #40)', () => {
-  it('is labelled System Administrator wherever the API gives role labels', async () => {
-    expect(roleLabels.administrator).toBe('System Administrator')
+  // 8 December 2026: the label is "System Admin", as in the approved proposal.
+  it('is labelled System Admin wherever the API gives role labels', async () => {
+    expect(roleLabels.administrator).toBe('System Admin')
     const { agent } = await login('ACCS-ADMIN')
-    expect((await agent.get('/api/session')).body.roleLabels.administrator).toBe('System Administrator')
+    expect((await agent.get('/api/session')).body.roleLabels.administrator).toBe('System Admin')
   })
 
   it('is its own system account, not a QCU one, and the old ID still signs in to it', async () => {
@@ -39,7 +40,8 @@ describe('the System Administrator (issue #40)', () => {
     for (const permission of ['audit.view', 'moderation.review']) expect(permissionRoles[permission], permission).toEqual(['administrator'])
     // Roles are changed by the administrator and, since 20 November 2026, the CCS Secretary; never the Dean.
     expect(permissionRoles['role.manage']).toEqual(['administrator', 'secretary'])
-    expect(permissionRoles['restriction.manage']).not.toContain('dean')
+    // Since 8 December 2026 the Dean sees restrictions and asks for changes; only the System Admin applies or changes them.
+    expect(permissionRoles['restriction.manage']).toEqual(['administrator', 'dean'])
     const { agent: dean } = await login('QCU-FAC-PAULA-DELACRUZ')
     const { agent: admin } = await login('ACCS-ADMIN')
     for (const page of ['P45', 'P46', 'P48', 'P51', 'P52']) {

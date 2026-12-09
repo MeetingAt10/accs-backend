@@ -156,13 +156,12 @@ describe('what readers who are not handling the concern see (issue #31)', () => 
   })
 
   it('shows an office that handled the case earlier its status, not the statement (issue #30)', async () => {
-    const [dean, guidance] = await Promise.all(['QCU-FAC-PAULA-DELACRUZ', 'QCU-GUIDANCE'].map(login))
-    const act = (agent: Agent, type: string) => agent.post('/api/pages/P22/actions').send({ action: 'caseAction', recordId: 'RPT-0243', reason: 'Next step', payload: { type, update: 'Moved on.' } })
-    expect((await act(dean!, 'transfer')).status).toBe(200)
-    expect((await act(guidance!, 'convert')).status).toBe(200)
-    expect((await act(guidance!, 'transfer')).status).toBe(200)
-    const seen = await view(guidance!, 'RPT-0243')
-    expect(seen).toMatchObject({ statusOnly: true, stage: 'osas', office: 'OSAS' })
+    // The adviser hands the case to the Program Chair and keeps following its status.
+    const adviser = await login(report('RPT-0241').adviserId!)
+    const escalated = await adviser.post('/api/pages/P22/actions').send({ action: 'caseAction', recordId: 'RPT-0241', reason: 'Next step', payload: { type: 'escalate', update: 'Moved on.' } })
+    expect(escalated.status, JSON.stringify(escalated.body)).toBe(200)
+    const seen = await view(adviser, 'RPT-0241')
+    expect(seen).toMatchObject({ statusOnly: true, stage: 'chair', office: 'Program Chair' })
     expect(seen).not.toHaveProperty('narrative')
     expect(seen).not.toHaveProperty('messages')
   })

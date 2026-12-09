@@ -24,10 +24,10 @@ describe('the renamed Dean account (issue #41)', () => {
   })
 
   it('maps the old ID to the new one, and nothing else', () => {
-    expect([currentAccountId('QCU-DEAN'), currentAccountId('CCS-DEAN'), currentAccountId('QCU-OSAS')]).toEqual(['CCS-DEAN', 'CCS-DEAN', 'QCU-OSAS'])
+    expect([currentAccountId('QCU-DEAN'), currentAccountId('CCS-DEAN'), currentAccountId('CCS-LAB-STAFF')]).toEqual(['CCS-DEAN', 'CCS-DEAN', 'CCS-LAB-STAFF'])
     expect(formerAccountIds('CCS-DEAN')).toEqual(['QCU-DEAN'])
-    expect(renameAccountIds({ actorId: 'QCU-DEAN', note: 'QCU-DEAN reviewed it', list: ['QCU-DEAN', 'QCU-OSAS'], byUser: { 'QCU-DEAN': 3 } }))
-      .toEqual({ actorId: 'CCS-DEAN', note: 'QCU-DEAN reviewed it', list: ['CCS-DEAN', 'QCU-OSAS'], byUser: { 'CCS-DEAN': 3 } })
+    expect(renameAccountIds({ actorId: 'QCU-DEAN', note: 'QCU-DEAN reviewed it', list: ['QCU-DEAN', 'CCS-LAB-STAFF'], byUser: { 'QCU-DEAN': 3 } }))
+      .toEqual({ actorId: 'CCS-DEAN', note: 'QCU-DEAN reviewed it', list: ['CCS-DEAN', 'CCS-LAB-STAFF'], byUser: { 'CCS-DEAN': 3 } })
   })
 
   it('signs in with CCS-DEAN, the old QCU-DEAN in any case, or the email', async () => {

@@ -22,7 +22,7 @@ const cookieOf = (response: { headers: Record<string, unknown> }) => String((res
 
 describe('ALL-01 sign-in', () => {
   it('ALL-01-A / ALL-01-H signs each role in to its own view: the session lists exactly the pages that role may open', async () => {
-    for (const id of ['QCU-STU-IT-A', 'QCU-PROF-IT', 'QCU-CHAIR-IT', 'QCU-FAC-PAULA-DELACRUZ', 'QCU-GUIDANCE', 'QCU-OSAS', 'QCU-ORG', 'ACCS-ADMIN']) {
+    for (const id of ['QCU-STU-IT-A', 'QCU-PROF-IT', 'QCU-CHAIR-IT', 'QCU-FAC-PAULA-DELACRUZ', 'CCS-LAB-STAFF', 'QCU-ORG', 'ACCS-ADMIN']) {
       const response = await signIn(id)
       expect(response.status, id).toBe(200)
       const { user, allowedPages } = response.body
@@ -125,33 +125,34 @@ describe('DEAN-04 college evaluation results', () => {
   })
 })
 
+// The Guidance duties of GUD-03 moved to the Dean on 8 December 2026.
 describe('GUD-03 offense and Good Moral support', () => {
   it('GUD-03-V opens a student in scope after a purpose, logs the opening, and shows the offense history', async () => {
-    const guidance = await login('QCU-GUIDANCE')
+    const dean = await login('QCU-FAC-PAULA-DELACRUZ')
     const before = repo.read().audit.length
-    const record = (await guidance.get('/api/pages/P34?id=QCU-STU-RESTRICTED&purpose=Case%20handling')).body.data.record
+    const record = (await dean.get('/api/pages/P34?id=QCU-STU-RESTRICTED&purpose=Case%20handling')).body.data.record
     expect(record.offenses.map((o: { id: string }) => o.id)).toEqual(['OFF-0101'])
-    expect(repo.read().audit.slice(before)).toEqual([expect.objectContaining({ actorId: 'QCU-GUIDANCE', action: 'Record opened', purpose: 'Case handling' })])
+    expect(repo.read().audit.slice(before)).toEqual([expect.objectContaining({ actorId: 'QCU-FAC-PAULA-DELACRUZ', action: 'Record opened', purpose: 'Case handling' })])
   })
 
   it('GUD-03-I shows no offenses and no Good Moral status for a student who has none', async () => {
-    const guidance = await login('QCU-GUIDANCE')
-    const record = (await guidance.get('/api/pages/P34?id=QCU-STU-IT-A&purpose=Case%20handling')).body.data.record
+    const dean = await login('QCU-FAC-PAULA-DELACRUZ')
+    const record = (await dean.get('/api/pages/P34?id=QCU-STU-IT-A&purpose=Case%20handling')).body.data.record
     expect(record.offenses).toEqual([])
     expect(record.goodMoral).toBeUndefined()
   })
 
-  it('GUD-03-B does not let Guidance apply a restriction or open a student outside its cases', async () => {
-    const guidance = await login('QCU-GUIDANCE')
-    const apply = await guidance.post('/api/pages/P35/actions').send({ action: 'applyRestriction', reason: 'Test', payload: { studentId: 'QCU-STU-IT-A', features: ['post.create'], basis: 'Test basis', decisionReference: 'QCU-DEC-T', starts: '2026-11-10', ends: '2026-12-10' } })
+  it('GUD-03-B does not let the Dean apply a restriction, or a Program Chair open a student of another program', async () => {
+    const dean = await login('QCU-FAC-PAULA-DELACRUZ')
+    const apply = await dean.post('/api/pages/P35/actions').send({ action: 'applyRestriction', reason: 'Test', payload: { studentId: 'QCU-STU-IT-A', features: ['post.create'], basis: 'Test basis', decisionReference: 'QCU-DEC-T', starts: '2026-11-10', ends: '2026-12-10' } })
     expect(apply.status).toBe(403)
-    expect((await guidance.get('/api/pages/P34?id=QCU-STU-CS&purpose=Case%20handling')).status).toBe(404)
+    expect((await (await login('QCU-CHAIR-CS')).get('/api/pages/P34?id=QCU-STU-IT-A&purpose=Case%20handling')).status).toBe(404)
   })
 })
 
 describe('DEAN-06 / GUD-05 / OSAS-04 communication', () => {
   it('DEAN-06-I / GUD-05-I refuses a post to a space outside the author\'s membership and creates nothing', async () => {
-    for (const id of ['QCU-FAC-PAULA-DELACRUZ', 'QCU-GUIDANCE']) {
+    for (const id of ['QCU-FAC-PAULA-DELACRUZ', 'CCS-LAB-STAFF']) {
       const agent = await login(id)
       const before = repo.read().posts.length
       const response = await agent.post('/api/pages/P05/actions').send({ action: 'createPost', payload: { title: 'Outside', body: 'Should not post.', audience: 'space:SPACE-CS-A', kind: 'discussion', label: 'Question' } })
@@ -161,7 +162,7 @@ describe('DEAN-06 / GUD-05 / OSAS-04 communication', () => {
   })
 
   it('GUD-05-I / OSAS-04-I refuses a message to someone outside scope and creates nothing', async () => {
-    for (const id of ['QCU-GUIDANCE', 'QCU-OSAS']) {
+    for (const id of ['CCS-LAB-STAFF']) {
       const agent = await login(id)
       const before = repo.read().threads.length
       const response = await agent.post('/api/pages/P11/actions').send({ action: 'createThread', payload: { recipientId: 'QCU-STU-CS', body: 'Hello' } })

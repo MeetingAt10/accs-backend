@@ -3,15 +3,15 @@ import type { Database, Report, Space, Thread } from './store.js'
 import { consentWording } from './consent.js'
 
 export const permissionRoles: Record<string, Role[]> = {
-  'feed.read': ['student','organization','professor','staff','chair','dean','administrator','guidance','osas','president','secretary'],
+  'feed.read': ['student','organization','professor','staff','chair','dean','administrator','secretary'],
   // The Secretary posts too, announcements included: she is in charge of the college's announcements (decided 16 November 2026).
-  'post.create': ['student','organization','professor','chair','dean','guidance','osas','secretary'], 'post.anonymous': ['student'], 'announcement.publish': ['organization','professor','chair','dean','secretary'],
+  'post.create': ['student','organization','professor','chair','dean','secretary'], 'post.anonymous': ['student'], 'announcement.publish': ['organization','professor','chair','dean','secretary'],
   // The Organization representative (decided 16 November 2026) and the CCS Secretary (decided 20 November 2026) message
   // anyone; to-dos are for every role that has a calendar.
-  'message.send': ['student','organization','professor','chair','dean','guidance','osas','secretary'], 'roster.view': ['student','organization','professor','chair','dean'], 'calendar.view': ['student','organization','professor','chair','dean','guidance','osas','secretary'], 'todo.manage': ['student','organization','professor','chair','dean','guidance','osas','secretary'], 'consultation.request': ['student'], 'consultation.decide': ['professor'],
-  'report.create': ['student'], 'report.viewOwn': ['student'], 'case.view': ['professor','chair','dean','guidance','osas','president'], 'case.act': ['professor','chair','dean','guidance','osas','president'], 'case.convert': ['guidance'], 'cluster.review': ['chair'], 'analytics.view': ['chair','dean'],
-  'evaluation.fill': ['student','professor'], 'evaluation.review': ['professor'], 'evaluation.configure': ['dean'], 'evaluation.results': ['professor','chair','dean'], 'offense.view': ['chair','dean','guidance','osas'], 'goodmoral.review': ['guidance','osas'], 'restriction.manage': ['administrator','guidance','osas'], 'strike.recommend': ['dean'], 'student.report': ['professor','chair','dean'], 'clearance.view': ['secretary','chair','dean','osas'], 'load.manage': ['secretary'], 'strike.record': ['osas'], 'standing.viewOwn': ['student'], 'moderation.review': ['administrator'], 'moderation.referral': ['secretary'], 'moderation.osas': ['osas'], 'role.manage': ['administrator','secretary'], 'audit.view': ['administrator'],
-  'directory.view': ['student','organization','professor','staff','chair','dean','administrator','guidance','osas','president','secretary'], 'self.manage': ['student','organization','professor','staff','chair','dean','administrator','guidance','osas','president','secretary'], 'assistant.use': ['student','organization','professor','chair','dean','administrator','guidance','osas','president','secretary'],
+  'message.send': ['student','organization','professor','chair','dean','secretary'], 'roster.view': ['student','organization','professor','chair','dean'], 'calendar.view': ['student','organization','professor','chair','dean','secretary'], 'todo.manage': ['student','organization','professor','chair','dean','secretary'], 'consultation.request': ['student'], 'consultation.decide': ['professor'],
+  'report.create': ['student'], 'report.viewOwn': ['student'], 'case.view': ['professor','chair','dean'], 'case.act': ['professor','chair','dean'], 'case.convert': ['chair','dean'], 'cluster.review': ['chair'], 'analytics.view': ['chair','dean'],
+  'evaluation.fill': ['student','professor'], 'evaluation.review': ['professor'], 'evaluation.configure': ['dean'], 'evaluation.results': ['professor','chair','dean'], 'offense.view': ['chair','dean'], 'goodmoral.review': ['dean'], 'restriction.manage': ['administrator','dean'], 'student.report': ['professor','chair','dean'], 'clearance.view': ['secretary','chair','dean'], 'load.manage': ['secretary'], 'strike.record': ['dean'], 'standing.viewOwn': ['student'], 'moderation.review': ['administrator'], 'moderation.referral': ['secretary'], 'moderation.dean': ['dean'], 'role.manage': ['administrator','secretary'], 'audit.view': ['administrator'],
+  'directory.view': ['student','organization','professor','staff','chair','dean','administrator','secretary'], 'self.manage': ['student','organization','professor','staff','chair','dean','administrator','secretary'], 'assistant.use': ['student','organization','professor','chair','dean','administrator','secretary'],
   // Account provisioning has no page; it is the /api/accounts routes. The Dean activates the secretary, who creates every other account.
   'account.activateSecretary': ['dean'], 'account.setupDean': ['administrator'], 'account.provision': ['secretary'],
   // The Secretary and the Dean create organizations and their accounts (decided 19 November 2026).
@@ -38,7 +38,7 @@ export function roleHas(role: Role, permission: string) {
   return key in approvedOverrides ? approvedOverrides[key]! : !!permissionRoles[permission]?.includes(role)
 }
 export const pagePermissions: Record<string, string[]> = {
-  P01: ['self.manage'], P02: ['self.manage'], P03: ['self.manage'], P04: ['feed.read'], P05: ['post.create'], P06: ['feed.read'], P07: ['roster.view'], P08: ['roster.view'], P09: ['directory.view'], P10: ['directory.view'], P11: ['message.send'], P12: ['message.send'], P13: ['calendar.view'], P14: ['consultation.request','consultation.decide'], P15: ['consultation.request'], P16: ['consultation.request','consultation.decide'], P17: ['consultation.decide'], P18: ['report.viewOwn'], P19: ['report.create'], P20: ['report.viewOwn'], P21: ['case.view'], P22: ['case.view'], P23: ['cluster.review'], P24: ['cluster.review'], P25: ['analytics.view'], P26: ['evaluation.fill','evaluation.results','evaluation.configure'], P27: ['evaluation.fill'], P28: ['evaluation.results'], P29: ['evaluation.results'], P30: ['evaluation.configure'], P31: ['evaluation.configure'], P32: ['evaluation.review'], P33: ['offense.view'], P34: ['offense.view'], P35: ['restriction.manage'], P36: ['standing.viewOwn'], P53: ['clearance.view'], P54: ['load.manage'], P37: ['directory.view'], P38: ['directory.view'], P39: ['self.manage'], P40: ['self.manage'], P41: ['assistant.use'], P42: ['self.manage'], P43: ['self.manage'], P44: ['self.manage'], P45: ['audit.view'], P46: ['role.manage'], P47: ['role.manage'], P48: ['role.manage'], P49: ['moderation.review','moderation.referral','moderation.osas'], P50: ['moderation.review','moderation.referral','moderation.osas'], P51: ['audit.view'], P52: ['audit.view'],
+  P01: ['self.manage'], P02: ['self.manage'], P03: ['self.manage'], P04: ['feed.read'], P05: ['post.create'], P06: ['feed.read'], P07: ['roster.view'], P08: ['roster.view'], P09: ['directory.view'], P10: ['directory.view'], P11: ['message.send'], P12: ['message.send'], P13: ['calendar.view'], P14: ['consultation.request','consultation.decide'], P15: ['consultation.request'], P16: ['consultation.request','consultation.decide'], P17: ['consultation.decide'], P18: ['report.viewOwn'], P19: ['report.create'], P20: ['report.viewOwn'], P21: ['case.view'], P22: ['case.view'], P23: ['cluster.review'], P24: ['cluster.review'], P25: ['analytics.view'], P26: ['evaluation.fill','evaluation.results','evaluation.configure'], P27: ['evaluation.fill'], P28: ['evaluation.results'], P29: ['evaluation.results'], P30: ['evaluation.configure'], P31: ['evaluation.configure'], P32: ['evaluation.review'], P33: ['offense.view'], P34: ['offense.view'], P35: ['restriction.manage'], P36: ['standing.viewOwn'], P53: ['clearance.view'], P54: ['load.manage'], P37: ['directory.view'], P38: ['directory.view'], P39: ['self.manage'], P40: ['self.manage'], P41: ['assistant.use'], P42: ['self.manage'], P43: ['self.manage'], P44: ['self.manage'], P45: ['audit.view'], P46: ['role.manage'], P47: ['role.manage'], P48: ['role.manage'], P49: ['moderation.review','moderation.referral','moderation.dean'], P50: ['moderation.review','moderation.referral','moderation.dean'], P51: ['audit.view'], P52: ['audit.view'],
 }
 export const pageTitles: Record<string, string> = { P01:'ACCS',P02:'Sign in',P03:'Home',P04:'Feed',P05:'New post',P06:'Discussion',P07:'Classes and sections',P08:'Class space',P09:'Organizations',P10:'Organization',P11:'Messages',P12:'Conversation',P13:'Calendar',P14:'Appointments',P15:'Faculty availability',P16:'Appointment request',P17:'My availability',P18:'My reports',P19:'New report',P20:'Report',P21:'Case queue',P22:'Case workspace',P23:'Similar reports',P24:'Group review',P25:'Analytics',P26:'Evaluations',P27:'Evaluation form',P28:'Evaluation results',P29:'Faculty results',P30:'Evaluation cycles',P31:'Cycle editor',P32:'Review questions',P33:'Student records',P34:'Student record',P35:'Restrictions',P36:'My standing',P37:'Personnel directory',P38:'Profile',P39:'My profile',P40:'Notifications',P41:'Assistant',P42:'Help',P43:'Settings',P44:'Notification priorities',P45:'Administration',P46:'Users and roles',P47:'User assignment',P48:'Permission matrix',P49:'Moderation',P50:'Moderation review',P51:'Audit trail',P52:'Monitoring',P53:'Clearance',P54:'Faculty load' }
 export function hasRole(user: User, ...roles: Role[]) { return user.roles.some(role => roles.includes(role)) }
@@ -78,8 +78,7 @@ export function canPublish(db: Database, user: User, audience: string, announcem
     if (hasRole(user,'organization') && audience === `organization:${ownOrganizationId(db,user)}`) return true
     if (hasRole(user,'professor') && (audience === 'faculty' || !!space?.professorIds.includes(user.id))) return true
     if (hasRole(user,'chair') && (audience === 'faculty' || audience === `program:${user.program}`)) return true
-    if (hasRole(user,'dean','secretary') && ['college','faculty'].includes(audience)) return true
-    return hasRole(user,'guidance','osas') && audience === 'college'
+    return hasRole(user,'dean','secretary') && ['college','faculty'].includes(audience)
   }
   if (hasRole(user,'dean') && audience === 'college') return true
   if (hasRole(user,'secretary') && ['college','faculty'].includes(audience)) return true
@@ -99,10 +98,6 @@ export function canReach(db: Database, user: User, target: User) {
   if (hasRole(user,'professor') && (targetFaculty || hasRole(target,'student') && shared)) return true
   if (hasRole(user,'chair') && targetFaculty && user.program === target.program) return true
   if (hasRole(user,'dean') && targetFaculty) return true
-  if (hasRole(user,'guidance','osas') && targetFaculty) {
-    const relevantPrograms = db.reports.filter(r => hasRole(user,'guidance') ? ['guidance','osas','executive'].includes(r.stage) : ['osas','executive'].includes(r.stage)).map(r=>r.program)
-    return !!target.program && relevantPrograms.includes(target.program)
-  }
   return false
 }
 export function canThread(db: Database, user: User, thread: Thread) {
@@ -110,7 +105,7 @@ export function canThread(db: Database, user: User, thread: Thread) {
   if (thread.spaceId) { const space = db.spaces.find(s=>s.id===thread.spaceId); return !!space && (hasRole(user,'student') && space.studentIds.includes(user.id) || hasRole(user,'professor') && space.professorIds.includes(user.id)) }
   // A group conversation someone started (decided 16 November 2026: anyone may) is open to its members.
   if (thread.group) return true
-  // A member can always open a direct conversation, even when only the other side may start one (Guidance writes to a professor).
+  // A member can always open a direct conversation, even when only the other side may start one (the Secretary writes to a professor).
   return true
 }
 // A concern about the adviser never reaches the adviser, whatever stage it is at.
@@ -128,13 +123,13 @@ export function overseesCase(user: User, report: Report) { return report.ownerId
 export function canReadCase(user: User, report: Report) { return overseesCase(user,report) && report.confidential !== true }
 export function canActCase(user: User, report: Report) {
   if (isConflicted(user,report) || report.ownerId === user.id) return false
-  return report.stage === 'adviser' && hasRole(user,'professor') && report.adviserId === user.id || report.stage === 'chair' && chairMay(user,report) || report.stage === 'dean' && deanMay(user,report) || report.stage === 'guidance' && hasRole(user,'guidance') || report.stage === 'osas' && hasRole(user,'osas') || report.stage === 'executive' && hasRole(user,'president')
+  return report.stage === 'adviser' && hasRole(user,'professor') && report.adviserId === user.id || report.stage === 'chair' && chairMay(user,report) || report.stage === 'dean' && deanMay(user,report)
 }
 /** For counts that span every stage (analytics): the reports this person's office may see, whichever stage they are at. */
 export function canCountCase(user: User, report: Report) { return overseesCase(user,report) }
-/** Who handles a stage: the adviser of the report, the Program Chair of its program, the Dean, Guidance, OSAS. */
+/** Who handles a stage: the adviser of the report, the Program Chair of its program, the Dean. */
 function handlesStage(user: User, report: Report, stage: Report['stage']) {
-  return stage === 'adviser' ? hasRole(user,'professor') && report.adviserId === user.id : stage === 'chair' ? chairMay(user,report) : stage === 'dean' ? deanMay(user,report) : stage === 'executive' ? hasRole(user,'president') : hasRole(user,stage)
+  return stage === 'adviser' ? hasRole(user,'professor') && report.adviserId === user.id : stage === 'chair' ? chairMay(user,report) : deanMay(user,report)
 }
 /** An office the case has moved past: it handled a stage in the history that is not the current one. It keeps the status updates (#30). */
 export function isEarlierHandler(user: User, report: Report) {
@@ -142,6 +137,6 @@ export function isEarlierHandler(user: User, report: Report) {
   return report.history.some(entry => entry.stage !== report.stage && handlesStage(user,report,entry.stage))
 }
 export function canViewCase(user: User, report: Report) { return report.ownerId !== user.id && !isConflicted(user,report) && (canActCase(user,report) || overseesCase(user,report) || isEarlierHandler(user,report) || report.history.some(entry => entry.actorId === user.id && entry.actorRole !== 'student' && user.roles.includes(entry.actorRole as Role) && (entry.actorRole !== 'chair' || user.program === report.program))) }
-export function canStudentRecord(db: Database, user: User, student: User) { return hasRole(student,'student') && (hasRole(user,'dean') || hasRole(user,'chair') && user.program === student.program || hasRole(user,'guidance') && db.reports.some(r => (r.ownerId === student.id || r.involvedUserIds.includes(student.id)) && ['guidance','osas','executive'].includes(r.stage)) || hasRole(user,'osas') && db.reports.some(r => (r.ownerId === student.id || r.involvedUserIds.includes(student.id)) && ['osas','executive'].includes(r.stage))) }
+export function canStudentRecord(db: Database, user: User, student: User) { return hasRole(student,'student') && (hasRole(user,'dean') || hasRole(user,'chair') && user.program === student.program) }
 export function canFacultyResult(user: User, faculty: User) { return hasRole(user,'dean') || hasRole(user,'chair') && user.program === faculty.program || hasRole(user,'professor') && user.id === faculty.id }
 export function scopeLabel(user: User) { return hasRole(user,'administrator') ? 'Platform administration' : hasRole(user,'chair') ? `${user.program} program` : hasRole(user,'dean') ? 'College of Computer Studies' : user.office || [user.program,user.section && `Section ${user.section}`].filter(Boolean).join(' · ') || 'Your permitted workspace' }

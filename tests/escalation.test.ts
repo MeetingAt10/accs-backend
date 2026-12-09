@@ -10,7 +10,7 @@ import { assign, cosine, vectorize } from '../src/escalation/similarity.js'
 import { createRecordRepository } from '../src/persist.js'
 import { createMemoryRecordStore } from '../src/records.js'
 import { createMemoryRepository } from '../src/store.js'
-import { concernChoices, signIn } from './helpers.js'
+import { concernChoices, setUpAuthStore, signIn } from './helpers.js'
 
 // Invented roster used by the labeled set (tests/fixtures/escalation/reports.json).
 const people: Person[] = [
@@ -77,23 +77,39 @@ describe('escalation engine', () => {
     expect(on).toMatchObject({ stage: 'dean', involvedUserIds: ['F-CHR'], trace: { rule: 'chair-conflict' } })
   })
 
+  it('gives a concern about the Chair and the Dean to the Dean, flagged, since no office is above the Dean (8 December 2026)', () => {
+    const text = 'si maam reyes at si dr villanueva laging late sa meeting'
+    const on = decide(text, none, { ...escalationConfig, higherBypass: true })
+    expect(on).toMatchObject({ stage: 'dean', deanInvolved: true, involvedUserIds: ['F-CHR'], trace: { rule: 'chair-and-dean-conflict' } })
+    expect(on.trace.heldBack).toContain('The Dean may be involved.')
+    // With the higher bypass off, it stays below the Dean and the Dean is kept out.
+    const off = decide(text)
+    expect(off).toMatchObject({ stage: 'adviser', deanInvolved: false })
+    expect(off.involvedUserIds).toEqual(expect.arrayContaining(['F-CHR', 'F-DEAN']))
+    // A critical concern about the Dean still goes to the Dean, flagged, and the Dean reads it.
+    const critical = decide('Hinipuan ako ni Dr. Villanueva sa faculty room.')
+    expect(critical).toMatchObject({ stage: 'dean', deanInvolved: true, trace: { rule: 'critical' } })
+    expect(critical.involvedUserIds).not.toContain('F-DEAN')
+  })
+
   it('moves past the chair stage when every chair is involved, even with the higher bypass off', () => {
     // The adviser is the program's only Chair, and the concern is about the adviser.
     const onlyChair = route('The lab schedule changed.', people, { ...none, aboutAdvisor: true }, ['F-ADV'])
     expect(onlyChair).toMatchObject({ stage: 'dean', involvedUserIds: ['F-ADV'], trace: { rule: 'chair-conflict' } })
   })
 
-  it('sends a critical concern to Guidance by default, and only notes it when the switch is turned off', () => {
-    expect(escalationConfig.criticalToGuidance).toBe(true)
-    expect(decide('hinipuan ako sa hallway')).toMatchObject({ stage: 'guidance', bypassed: true, trace: { rule: 'critical', severityHint: 'critical' } })
-    expect(decide('Hinipuan ako ni sir sa faculty room.')).toMatchObject({ stage: 'guidance', trace: { rule: 'critical' } })
-    const off = decide('hinipuan ako sa hallway', none, { ...escalationConfig, criticalToGuidance: false })
+  it('sends a critical concern straight to the Dean by default, and only notes it when the switch is turned off', () => {
+    expect(escalationConfig.criticalToDean).toBe(true)
+    expect(decide('hinipuan ako sa hallway')).toMatchObject({ stage: 'dean', bypassed: true, trace: { rule: 'critical', severityHint: 'critical' } })
+    expect(decide('hinipuan ako sa hallway').trace.heldBack).toContain('Consider referring the student to the QCU Guidance Office.')
+    expect(decide('Hinipuan ako ni sir sa faculty room.')).toMatchObject({ stage: 'dean', trace: { rule: 'critical' } })
+    const off = decide('hinipuan ako sa hallway', none, { ...escalationConfig, criticalToDean: false })
     expect(off).toMatchObject({ stage: 'adviser', possibleConflict: true, trace: { rule: 'default', severityHint: 'critical' } })
-    expect(off.trace.heldBack).toEqual(['Consider referring this concern to the Guidance Office.'])
+    expect(off.trace.heldBack).toEqual(['Consider referring the student to the QCU Guidance Office.'])
   })
 
-  it('keeps the adviser out of a critical concern that names the adviser, even though it goes to Guidance', () => {
-    expect(decide('Hinipuan ako ni Sir Dela Cruz sa faculty room.')).toMatchObject({ stage: 'guidance', aboutAdvisor: true, involvedUserIds: ['F-ADV'], trace: { rule: 'critical' } })
+  it('keeps the adviser out of a critical concern that names the adviser, even though it goes to the Dean', () => {
+    expect(decide('Hinipuan ako ni Sir Dela Cruz sa faculty room.')).toMatchObject({ stage: 'dean', aboutAdvisor: true, involvedUserIds: ['F-ADV'], trace: { rule: 'critical' } })
   })
 
   it('keeps the complaint when "ko" ends a role phrase or follows a person, and still drops the student\'s own lateness', () => {
@@ -162,20 +178,23 @@ describe('escalation through the API', () => {
     expect((await adviser.get(`/api/pages/P22?id=${stored.id}`)).status).toBe(404)
   })
 
-  it('stores a critical concern at Guidance, which can list it, is told about it and can open a Case File; the adviser never sees it', async () => {
-    const { repo, app } = setup()
+  it('stores a critical concern with the Dean, who can list it, is told about it and can open a Case File; the adviser never sees it', async () => {
+    // Real roster accounts start with no credential, so the Dean signs in through the test auth store.
+    const repo = createMemoryRepository()
+    const app = createApp(repo, { authStore: setUpAuthStore() })
     const { agent: student } = await signIn(app, 'QCU-STU-CS')
     const filed = await file(student, 'Hinipuan ako ni sir sa faculty room.')
     expect(filed.status).toBe(200)
-    expect(filed.body.record).toMatchObject({ stage: 'guidance', office: 'Guidance Office', status: 'Submitted', severity: 'low' })
+    expect(filed.body.record).toMatchObject({ stage: 'dean', office: 'Dean', status: 'Submitted', severity: 'low' })
     const id = filed.body.record.id as string
-    expect(repo.read().reports.find((r) => r.id === id)).toMatchObject({ stage: 'guidance', bypassed: true, routing: { rule: 'critical', severityHint: 'critical' } })
-    const { agent: guidance } = await signIn(app, 'QCU-GUIDANCE')
-    expect(repo.read().notifications.some((n) => n.recipientId === 'QCU-GUIDANCE' && n.recordId === id)).toBe(true)
-    expect((await guidance.get('/api/pages/P21')).body.data.cases.map((c: { id: string }) => c.id)).toContain(id)
-    const opened = await guidance.get(`/api/pages/P22?id=${id}`)
-    expect(opened.body.data.record).toMatchObject({ stage: 'guidance', readOnly: false, allowedActions: ['convert'], routing: { rule: 'critical' } })
-    const converted = await guidance.post('/api/pages/P22/actions').send({ action: 'caseAction', recordId: id, reason: 'Reviewed the report', payload: { type: 'convert', update: 'Case File opened.' } })
+    expect(repo.read().reports.find((r) => r.id === id)).toMatchObject({ stage: 'dean', bypassed: true, routing: { rule: 'critical', severityHint: 'critical' } })
+    const { agent: dean } = await signIn(app, 'QCU-FAC-PAULA-DELACRUZ')
+    expect(repo.read().notifications.some((n) => n.recipientId === 'QCU-FAC-PAULA-DELACRUZ' && n.recordId === id)).toBe(true)
+    expect((await dean.get('/api/pages/P21')).body.data.cases.map((c: { id: string }) => c.id)).toContain(id)
+    const opened = await dean.get(`/api/pages/P22?id=${id}`)
+    expect(opened.body.data.record).toMatchObject({ stage: 'dean', readOnly: false, routing: { rule: 'critical' } })
+    expect(opened.body.data.record.allowedActions).toContain('convert')
+    const converted = await dean.post('/api/pages/P22/actions').send({ action: 'caseAction', recordId: id, reason: 'Reviewed the report', payload: { type: 'convert', update: 'Case File opened.' } })
     expect(converted.status).toBe(200)
     expect(repo.read().reports.find((r) => r.id === id)!.caseFileId).toMatch(/^CF-/)
     const { agent: adviser } = await signIn(app, 'QCU-PROF-CS')
@@ -220,20 +239,20 @@ describe('escalation edge cases through the API', () => {
     expect(stored).toMatchObject({ stage: 'adviser', routing: { heldBack: ['The Program Chair may be involved.'] } })
   })
 
-  it('sends a critical concern to the Program Chair when no Guidance officer can receive it, never to the adviser, and refuses only when the chair cannot either', async () => {
+  it('sends a critical concern to the Program Chair when no Dean can receive it, never to the adviser, and refuses only when the chair cannot either', async () => {
     const repo = createMemoryRepository()
     const app = createApp(repo, { authStore: createMemoryAuthStore() })
     const user = (id: string) => repo.read().users.find((u) => u.id === id)!
-    user('QCU-GUIDANCE').active = false
+    for (const u of repo.read().users) if (u.roles.includes('dean')) u.active = false
     const { agent } = await signIn(app, 'QCU-STU-CS')
     const filed = await file(agent, 'Hinipuan ako ni sir sa faculty room.')
     expect(filed.status).toBe(200)
     expect(filed.body.record).toMatchObject({ stage: 'chair', office: 'Program Chair', status: 'Submitted' })
     const id = filed.body.record.id as string
     const stored = repo.read().reports.find((r) => r.id === id)!
-    expect(stored).toMatchObject({ stage: 'chair', bypassed: true, routing: { rule: 'critical-no-guidance', severityHint: 'critical' } })
-    expect(stored.routing!.heldBack).toContain('Consider referring this concern to the Guidance Office.')
-    expect(stored.history[0]).toMatchObject({ stage: 'chair', reason: 'No Guidance officer can receive this yet. Sent to the Program Chair.' })
+    expect(stored).toMatchObject({ stage: 'chair', bypassed: true, routing: { rule: 'critical-no-dean', severityHint: 'critical' } })
+    expect(stored.routing!.heldBack).toContain('Consider referring the student to the QCU Guidance Office.')
+    expect(stored.history[0]).toMatchObject({ stage: 'chair', reason: 'No Dean can receive this yet. Sent to the Program Chair.' })
     expect(repo.read().notifications.some((n) => n.recipientId === 'QCU-CHAIR-CS' && n.recordId === id)).toBe(true)
     const { agent: chair } = await signIn(app, 'QCU-CHAIR-CS')
     expect((await chair.get(`/api/pages/P22?id=${id}`)).body.data.record).toMatchObject({ stage: 'chair', readOnly: false })
@@ -249,13 +268,14 @@ describe('escalation edge cases through the API', () => {
     expect(repo.read().reports.length).toBe(before)
   })
 
-  it('also falls back to the Program Chair when the only Guidance officer is listed as involved in the concern', async () => {
+  it('also falls back to the Program Chair when every Dean is listed as involved in the concern', async () => {
     const repo = createMemoryRepository()
     const app = createApp(repo, { authStore: createMemoryAuthStore() })
+    const deans = repo.read().users.filter((u) => u.active && u.roles.includes('dean')).map((u) => u.id)
     const { agent } = await signIn(app, 'QCU-STU-CS')
-    const filed = await file(agent, 'Hinipuan ako ni sir sa faculty room.', { involvedUserIds: ['QCU-GUIDANCE'] })
+    const filed = await file(agent, 'Hinipuan ako ni sir sa faculty room.', { involvedUserIds: deans })
     expect(filed.status).toBe(200)
-    expect(repo.read().reports.find((r) => r.id === filed.body.record.id)).toMatchObject({ stage: 'chair', involvedUserIds: ['QCU-GUIDANCE'], routing: { rule: 'critical-no-guidance' } })
+    expect(repo.read().reports.find((r) => r.id === filed.body.record.id)).toMatchObject({ stage: 'chair', involvedUserIds: deans, routing: { rule: 'critical-no-dean' } })
   })
 
   it('keeps the routing trace and a new group after a reload from the record store', async () => {

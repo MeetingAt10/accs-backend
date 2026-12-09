@@ -179,14 +179,11 @@ describe('the concern flow', () => {
     })
 
     it('keeps the adviser out of later steps too', async () => {
-      const [student, adviser, chair, dean, guidance] = await Promise.all(['QCU-STU-CS', 'QCU-PROF-CS', 'QCU-CHAIR-CS', 'QCU-FAC-PAULA-DELACRUZ', 'QCU-GUIDANCE'].map(login))
+      const [student, adviser, chair, dean] = await Promise.all(['QCU-STU-CS', 'QCU-PROF-CS', 'QCU-CHAIR-CS', 'QCU-FAC-PAULA-DELACRUZ'].map(login))
       const id = (await file(student!, { aboutAdvisor: true })).body.record.id as string
-      const transfer = (agent: Agent) => act(agent, 'P22', 'caseAction', { type: 'transfer', update: 'Please take this.' }, id, 'The next office should decide')
-      // Up to the Dean, and on to Guidance when the case legitimately gets there.
+      // Up to the Dean, the last office.
       expect((await escalate(chair!, id)).status).toBe(200)
       expect((await dean!.get(`/api/pages/P22?id=${id}`)).status).toBe(200)
-      expect((await transfer(dean!)).status).toBe(200)
-      expect((await guidance!.get(`/api/pages/P22?id=${id}`)).status).toBe(200)
       expect((await choose(student!, id, 'chat')).status).toBe(200)
       expect((await write(student!, 'P20', id, 'Hello')).status).toBe(200)
       // The adviser never had it: no page, no list entry, no notice, whichever office held it.

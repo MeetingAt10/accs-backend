@@ -1,6 +1,6 @@
 // Issue #35: one clearance status per student, worked out from the data (DOC003 D-02). On hold when the current cycle has
-// closed and the student did not finish it, or when strikes are not settled with OSAS. A cycle that is still open blocks
-// no one, and only the current (latest) cycle counts (decided 11 November 2026). The Secretary, the Dean and OSAS see it
+// closed and the student did not finish it, or when strikes are not settled with the Dean. A cycle that is still open blocks
+// no one, and only the current (latest) cycle counts (decided 11 November 2026). The Secretary and the Dean see it
 // on P53 (the Program Chair for their program), the record (P34) shows it, and the student sees their own on P36. The
 // Secretary sees the reason, not the number of strikes.
 import request from 'supertest'
@@ -25,7 +25,7 @@ const submit = (student: Agent, id: string) => student.post('/api/pages/P27/acti
 const setCycle = (status: 'Published' | 'Closed', id = 'CYCLE-2026-1') => repo.transact((unit) => { unit.read().cycles.find((c) => c.id === id)!.status = status })
 const addStrikes = (studentId: string, n: number, status?: Strike['status']) => repo.transact((unit) => {
   const db = unit.read()
-  for (let i = 0; i < n; i++) db.strikes.push({ id: `STRIKE-T-${db.strikes.length + 1}`, studentId, reportId: 'RPT-0246', kind: 'report', note: 'Confirmed.', actorId: 'QCU-OSAS', at: '2026-11-11T08:00:00.000Z', ...(status ? { status } : {}) })
+  for (let i = 0; i < n; i++) db.strikes.push({ id: `STRIKE-T-${db.strikes.length + 1}`, studentId, reportId: 'RPT-0246', kind: 'report', note: 'Confirmed.', actorId: 'CCS-LAB-STAFF', at: '2026-11-11T08:00:00.000Z', ...(status ? { status } : {}) })
 })
 const rows = async (agent: Agent, query = '') => {
   const response = await agent.get(`/api/pages/P53${query}`)
@@ -69,21 +69,21 @@ describe('the clearance status', () => {
     expect((await of(await login('QCU-FAC-PAULA-DELACRUZ'), 'QCU-STU-IT-B')).status).toBe('clear')
   })
 
-  it('holds a student with unsettled strikes until OSAS settles them, and ignores pending ones', async () => {
+  it('holds a student with unsettled strikes until the Dean settles them, and ignores pending ones', async () => {
     await addStrikes('QCU-STU-CS', 2)
     await addStrikes('QCU-STU-CS', 2, 'recommended')
     await addStrikes('QCU-STU-CS', 1, 'rejected')
     const dean = await login('QCU-FAC-PAULA-DELACRUZ')
     expect((await of(dean, 'QCU-STU-CS')).status).toBe('clear')
     await addStrikes('QCU-STU-CS', 1, 'confirmed')
-    expect(await of(dean, 'QCU-STU-CS')).toEqual({ status: 'on_hold', label: 'On hold', reasons: [{ kind: 'strikes', message: 'Strikes not settled with OSAS', unsettledStrikes: 3 }] })
+    expect(await of(dean, 'QCU-STU-CS')).toEqual({ status: 'on_hold', label: 'On hold', reasons: [{ kind: 'strikes', message: 'Strikes not settled with the Dean', unsettledStrikes: 3 }] })
     expect((await own('QCU-STU-CS')).reasons[0]).toMatchObject({ kind: 'strikes', unsettledStrikes: 3 })
     // The Secretary sees the reason, not the number of strikes.
     const fromSecretary = await of(await secretarySession(app), 'QCU-STU-CS')
-    expect(fromSecretary).toEqual({ status: 'on_hold', label: 'On hold', reasons: [{ kind: 'strikes', message: 'Strikes not settled with OSAS' }] })
-    // OSAS settles; the hold lifts.
+    expect(fromSecretary).toEqual({ status: 'on_hold', label: 'On hold', reasons: [{ kind: 'strikes', message: 'Strikes not settled with the Dean' }] })
+    // The Dean settles; the hold lifts.
     await repo.transact((unit) => { unit.read().reports.find((r) => r.id === 'RPT-0246')!.involvedUserIds = ['QCU-STU-CS'] })
-    const settled = await (await login('QCU-OSAS')).post('/api/pages/P34/actions').send({ action: 'settleStrikes', payload: { studentId: 'QCU-STU-CS', kind: 'letter', reference: 'OSAS-LTR-01', note: '' } })
+    const settled = await dean.post('/api/pages/P34/actions').send({ action: 'settleStrikes', payload: { studentId: 'QCU-STU-CS', kind: 'letter', reference: 'CCS-LTR-01', note: '' } })
     expect(settled.status, JSON.stringify(settled.body)).toBe(200)
     expect((await of(dean, 'QCU-STU-CS')).status).toBe('clear')
   })
@@ -91,7 +91,7 @@ describe('the clearance status', () => {
   it('lists both reasons when both apply', async () => {
     await setCycle('Closed')
     await addStrikes('QCU-STU-IT-B', 3)
-    expect((await of(await login('QCU-OSAS'), 'QCU-STU-IT-B')).reasons.map((r) => r.kind)).toEqual(['evaluation', 'strikes'])
+    expect((await of(await login('QCU-FAC-PAULA-DELACRUZ'), 'QCU-STU-IT-B')).reasons.map((r) => r.kind)).toEqual(['evaluation', 'strikes'])
   })
 
   it('filters the list by clearance and counts each, within the Program Chair\'s program', async () => {

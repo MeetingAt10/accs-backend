@@ -5,7 +5,7 @@ import { renameAccountIds, renamedAccountIds } from './renames.js'
 import type { DomainTable } from './env.js'
 import { createDynamoRecordStore, RecordConflict, writeLimit, type RecordStore, type RecordWrite, type StoredRecord } from './records.js'
 import { ApiError } from './services.js'
-import { createMemoryRepository, seed, type Collection, type Database, type Repository } from './store.js'
+import { caseFileStatus, createMemoryRepository, seed, type Collection, type Database, type Repository } from './store.js'
 
 /** The collections kept in the record store, and the domain table each lives in (accs-architecture adr/0004, DOC006). */
 export const persisted: Record<Collection, DomainTable> = {
@@ -46,9 +46,51 @@ const attempts = 3
 
 type Row = Record<string, unknown>
 
+// Guidance, OSAS and the President's Office stopped being ACCS offices on 8 December 2026. A report stored at one of
+// those stages is read as with the Dean, the last office now; moderation items sent to OSAS are read as sent to the Dean.
+const retiredStages = ['guidance', 'osas', 'executive']
+type StoredHistory = { stage: string; actorRole: string }
+type StoredMention = { personId: string; role: string }
+
+function upgradeReport(row: Row): Row {
+  const history = row.history as StoredHistory[]
+  const retired = retiredStages.includes(String(row.stage))
+  if (!retired && !history.some((entry) => retiredStages.includes(entry.stage))) return row
+  const upgraded: Row = {
+    ...row,
+    history: history.map((entry) => ({
+      ...entry,
+      ...(retiredStages.includes(entry.stage) ? { stage: 'dean' } : {}),
+    })),
+  }
+  if (!retired) return upgraded
+  upgraded.stage = 'dean'
+  if (!['Resolved', 'Closed'].includes(String(row.status))) upgraded.status = row.caseFileId ? caseFileStatus('dean') : 'Escalated to Dean'
+  // A Dean the concern may be about was kept out while an office above the Dean existed. Now the Dean reads it, flagged.
+  const deanIds = ((row.routing as { mentions?: StoredMention[] } | undefined)?.mentions ?? []).filter((m) => m.role === 'dean').map((m) => m.personId)
+  const involved = row.involvedUserIds as string[]
+  if (deanIds.some((id) => involved.includes(id))) {
+    upgraded.involvedUserIds = involved.filter((id) => !deanIds.includes(id))
+    upgraded.deanInvolved = true
+  }
+  return upgraded
+}
+
+function upgradeModeration(row: Row): Row {
+  const history = row.history as { decision: string }[]
+  if (row.status !== 'Sent to OSAS' && !history.some((entry) => entry.decision === 'osas')) return row
+  return {
+    ...row,
+    ...(row.status === 'Sent to OSAS' ? { status: 'Sent to the Dean' } : {}),
+    history: history.map((entry) => (entry.decision === 'osas' ? { ...entry, decision: 'dean' } : entry)),
+  }
+}
+
 function upgrade(name: Collection, stored: Row): Row {
   // Renamed accounts (QCU-DEAN is now CCS-DEAN): every field that holds the old ID is read with the new one.
   const row = renameAccountIds(stored)
+  if (name === 'reports') return upgradeReport(row)
+  if (name === 'moderation') return upgradeModeration(row)
   return row
 }
 type Loaded = Partial<Record<Collection, StoredRecord[]>>
