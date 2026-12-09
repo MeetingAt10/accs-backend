@@ -45,6 +45,14 @@ describe('S3 auth store', () => {
     expect(await createMemoryAuthStore().load()).toEqual({ users: [], credentials: {}, advisorAssignments: {} })
   })
 
+  it('drops a removed role from a stored account, and an account left with no role is inactive (9 December 2026)', async () => {
+    const bucket = fakeBucket()
+    const person = (id: string, roles: string[]) => ({ id, name: id, email: `${id.toLowerCase()}@example.com`, roles, active: true })
+    bucket.overwrite({ users: [person('OLD-OSAS', ['osas']), person('OLD-PROF', ['professor', 'guidance']), person('LAB', ['staff'])], credentials: {} })
+    const { users } = await createS3AuthStore('bucket', 'key', bucket.client).load()
+    expect(users.map((u) => [u.id, u.roles, u.active])).toEqual([['OLD-OSAS', [], false], ['OLD-PROF', ['professor'], true], ['LAB', ['staff'], true]])
+  })
+
   it('reads an object written before adviser assignments existed', async () => {
     const bucket = fakeBucket()
     bucket.overwrite({ users: [], credentials: { a: 'hash' }, resets: { old: 1 } })

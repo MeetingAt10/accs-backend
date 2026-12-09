@@ -123,8 +123,8 @@ export function applyAccounts(db: Database, accounts: User[]) {
     const renamed = renameAccountIds(original)
     const newAddress = seedEmail(renamed.id)
     const stored = newAddress && formerSeedEmails(renamed.id).includes(renamed.email.toLowerCase()) ? { ...renamed, email: newAddress } : renamed
-    // A retired role reads as Staff (8 December 2026); any other role that no longer exists is dropped, and an account
-    // left with no role cannot sign in.
+    // A role that no longer exists (Guidance, OSAS, President's Office; 8 December 2026) is dropped, and an account left
+    // with no role is inactive, so it cannot sign in.
     const knownRoles = currentRoles(stored.roles)
     let account = knownRoles.join() === stored.roles.join() ? stored : { ...stored, roles: knownRoles, active: stored.active && knownRoles.length > 0 }
     // Student IDs are 00-0000 (19 November 2026): a stored QCU-2024-0101 reads as 24-0101.

@@ -128,7 +128,7 @@ describe('case and evaluation updates are required', () => {
   it('lists only the required categories an account has', async () => {
     expect((await (await login('QCU-FAC-PAULA-DELACRUZ')).get('/api/pages/P44')).body.data.requiredCategories).toEqual(['report', 'case', 'evaluation'])
     // CCS Staff (the former Guidance account) handle no reports or cases, so nothing is required for them.
-    expect((await (await login('QCU-GUIDANCE')).get('/api/pages/P44')).body.data.requiredCategories).toEqual([])
+    expect((await (await login('CCS-LAB-STAFF')).get('/api/pages/P44')).body.data.requiredCategories).toEqual([])
   })
 
   it('delivers a case update even when a mute was saved earlier', async () => {

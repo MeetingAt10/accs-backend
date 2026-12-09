@@ -70,8 +70,8 @@ const empty = (): AuthData => ({ users: [], credentials: {}, advisorAssignments:
 // Reset codes moved to ccs_identity; a leftover `resets` key in an old object is dropped on the next write.
 const parse = (text: string): AuthData => {
   const { users, credentials, advisorAssignments, permissionGrants } = { ...empty(), ...JSON.parse(text) } as AuthData
-  // A retired role reads as Staff (8 December 2026); the next write stores it that way.
-  return { users: users.map((user) => ({ ...user, roles: currentRoles(user.roles) })), credentials, advisorAssignments, ...(permissionGrants ? { permissionGrants } : {}) }
+  // A retired role is dropped (8 December 2026), and an account left with no role is inactive; the next write stores it so.
+  return { users: users.map((user) => { const kept = currentRoles(user.roles); return kept.length === user.roles.length ? user : { ...user, roles: kept, ...(kept.length ? {} : { active: false }) } }), credentials, advisorAssignments, ...(permissionGrants ? { permissionGrants } : {}) }
 }
 
 function simpleStore(read: () => AuthData, write: (data: AuthData) => void): AuthStore {

@@ -77,7 +77,7 @@ describe('setting up the Dean', () => {
   })
 
   it('is for the System Administrator only, and needs a name and an unused email', async () => {
-    for (const id of ['CCS-DEAN', 'QCU-PROF-IT', 'QCU-OSAS', 'QCU-STU-IT-A']) {
+    for (const id of ['CCS-DEAN', 'QCU-PROF-IT', 'CCS-LAB-STAFF', 'QCU-STU-IT-A']) {
       const { agent } = await signIn(app, id)
       expect([id, (await agent.post('/api/accounts/dean/setup').send(dean)).status]).toEqual([id, 403])
     }

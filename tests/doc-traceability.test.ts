@@ -22,7 +22,7 @@ const cookieOf = (response: { headers: Record<string, unknown> }) => String((res
 
 describe('ALL-01 sign-in', () => {
   it('ALL-01-A / ALL-01-H signs each role in to its own view: the session lists exactly the pages that role may open', async () => {
-    for (const id of ['QCU-STU-IT-A', 'QCU-PROF-IT', 'QCU-CHAIR-IT', 'QCU-FAC-PAULA-DELACRUZ', 'QCU-GUIDANCE', 'QCU-OSAS', 'QCU-ORG', 'ACCS-ADMIN']) {
+    for (const id of ['QCU-STU-IT-A', 'QCU-PROF-IT', 'QCU-CHAIR-IT', 'QCU-FAC-PAULA-DELACRUZ', 'CCS-LAB-STAFF', 'QCU-ORG', 'ACCS-ADMIN']) {
       const response = await signIn(id)
       expect(response.status, id).toBe(200)
       const { user, allowedPages } = response.body
@@ -152,7 +152,7 @@ describe('GUD-03 offense and Good Moral support', () => {
 
 describe('DEAN-06 / GUD-05 / OSAS-04 communication', () => {
   it('DEAN-06-I / GUD-05-I refuses a post to a space outside the author\'s membership and creates nothing', async () => {
-    for (const id of ['QCU-FAC-PAULA-DELACRUZ', 'QCU-GUIDANCE']) {
+    for (const id of ['QCU-FAC-PAULA-DELACRUZ', 'CCS-LAB-STAFF']) {
       const agent = await login(id)
       const before = repo.read().posts.length
       const response = await agent.post('/api/pages/P05/actions').send({ action: 'createPost', payload: { title: 'Outside', body: 'Should not post.', audience: 'space:SPACE-CS-A', kind: 'discussion', label: 'Question' } })
@@ -162,7 +162,7 @@ describe('DEAN-06 / GUD-05 / OSAS-04 communication', () => {
   })
 
   it('GUD-05-I / OSAS-04-I refuses a message to someone outside scope and creates nothing', async () => {
-    for (const id of ['QCU-GUIDANCE', 'QCU-OSAS']) {
+    for (const id of ['CCS-LAB-STAFF']) {
       const agent = await login(id)
       const before = repo.read().threads.length
       const response = await agent.post('/api/pages/P11/actions').send({ action: 'createThread', payload: { recipientId: 'QCU-STU-CS', body: 'Hello' } })

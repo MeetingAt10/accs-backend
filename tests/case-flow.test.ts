@@ -96,26 +96,30 @@ describe('fixed case order (issue #29)', () => {
 })
 
 describe('Guidance, OSAS and the President\'s Office are no longer roles (8 December 2026)', () => {
-  it('has no such roles or labels, and their sample accounts sign in as CCS Staff without case access', async () => {
+  it('has no such roles, labels or sample accounts; CCS Staff are laboratory staff without case access', async () => {
     for (const role of ['guidance', 'osas', 'president']) expect(roles).not.toContain(role)
-    for (const id of ['QCU-GUIDANCE', 'QCU-OSAS', 'QCU-PRESIDENT']) {
-      const session = (await (await login(id)).get('/api/session')).body
-      expect([id, session.user.roles]).toEqual([id, ['staff']])
-      expect(session.allowedPages).not.toContain('P22')
-      expect(Object.keys(session.roleLabels)).not.toEqual(expect.arrayContaining(['guidance']))
-    }
+    const db = repo.read()
+    expect(db.users.filter((u) => /guidance|osas|student affairs|president/i.test(u.office ?? '')).map((u) => u.id)).toEqual([])
+    const staff = db.users.filter((u) => u.roles.includes('staff'))
+    expect(staff.filter((u) => !(u.office ?? '').startsWith('CCS ')).map((u) => u.id)).toEqual([])
+    expect(staff.find((u) => u.id === 'CCS-LAB-STAFF')?.office).toBe('CCS Computer Laboratory')
+    const session = (await (await login('CCS-LAB-STAFF')).get('/api/session')).body
+    expect(session.user.roles).toEqual(['staff'])
+    expect(session.allowedPages).not.toContain('P22')
+    expect(Object.keys(session.roleLabels)).not.toEqual(expect.arrayContaining(['guidance']))
   })
 
-  it('keeps an account that held a removed role, as CCS Staff', () => {
-    expect(currentRoles(['osas'])).toEqual(['staff'])
-    expect(currentRoles(['guidance', 'president'])).toEqual(['staff'])
-    expect(currentRoles(['staff', 'osas'])).toEqual(['staff'])
-    expect(currentRoles(['professor', 'unknown'])).toEqual(['professor'])
+  it('drops a removed role from a stored account (not CCS Staff, 9 December 2026); left with no role, the account is inactive', () => {
+    expect(currentRoles(['osas'])).toEqual([])
+    expect(currentRoles(['guidance', 'president'])).toEqual([])
+    expect(currentRoles(['professor', 'osas'])).toEqual(['professor'])
+    expect(currentRoles(['professor', 'unknown', 'professor'])).toEqual(['professor'])
     const db = repo.read()
-    const base = db.users.find((u) => u.id === 'QCU-OSAS')!
-    const stored = { ...structuredClone(base), id: 'OLD-PRESIDENT', email: 'old.president@example.com', roles: ['president'], active: true } as unknown as User
-    applyAccounts(db, [stored])
-    expect(db.users.find((u) => u.id === 'OLD-PRESIDENT')).toMatchObject({ roles: ['staff'], active: true })
+    const base = db.users.find((u) => u.id === 'CCS-LAB-STAFF')!
+    const old = (id: string, roles: string[]) => ({ ...structuredClone(base), id, email: id.toLowerCase() + '@example.com', roles, active: true }) as unknown as User
+    applyAccounts(db, [old('OLD-PRESIDENT', ['president']), old('OLD-TEACHER', ['professor', 'guidance'])])
+    expect(db.users.find((u) => u.id === 'OLD-PRESIDENT')).toMatchObject({ roles: [], active: false })
+    expect(db.users.find((u) => u.id === 'OLD-TEACHER')).toMatchObject({ roles: ['professor'], active: true })
   })
 })
 
@@ -136,7 +140,8 @@ describe('records stored before 8 December 2026', () => {
       const stored = await fresh.view((unit) => unit.read().reports.find((r) => r.id === 'RPT-0246')!)
       expect([stage, stored.stage, stored.status]).toEqual([stage, 'dean', 'Case File at Dean'])
       expect(stored.history.every((h) => ['adviser', 'chair', 'dean'].includes(h.stage))).toBe(true)
-      expect(stored.history.at(-1)!.actorRole).toBe('staff')
+      // The entry keeps the office that wrote it: that office did act on the case then.
+      expect(stored.history.at(-1)!.actorRole).toBe(stage === 'executive' ? 'president' : stage)
       app = createApp(fresh, { authStore: setUpAuthStore() })
       const dean = await login('QCU-FAC-PAULA-DELACRUZ')
       expect((await dean.get('/api/pages/P22?id=RPT-0246')).body.data.record).toMatchObject({ office: 'Dean', readOnly: false })

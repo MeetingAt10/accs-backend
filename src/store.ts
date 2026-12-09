@@ -231,10 +231,9 @@ export function seed(includeRoster = seedRoster): Database {
     // With the roster seeded, Dr. Paula Joy L. Dela Cruz is the Dean and this demo Dean is inactive (the record stays for seeded history).
     user('CCS-DEAN', 'Dr. Paula Joy L. Dela Cruz', ['dean'], { active: !includeRoster, email: `dean@${seedDomain}`, office: 'CCS Dean\'s Office', title: 'Dean, College of Computer Studies', officeHours: 'Weekdays, 9:00 AM to 4:00 PM, Dean\'s Office' }),
     user('ACCS-ADMIN', 'Demo System Admin', ['administrator'], { email: 'admin@access-ccs.com', office: 'ACCS system administration', title: 'ACCS System Admin' }),
-    // Guidance, OSAS and the President's Office are not ACCS offices (8 December 2026); their demo accounts stay, as CCS Staff.
-    user('QCU-GUIDANCE', 'Demo Guidance Officer', ['staff'], { office: 'Guidance Office', title: 'Guidance officer', officeHours: 'Weekdays, 9:00 AM to 4:00 PM' }),
-    user('QCU-OSAS', 'Demo OSAS Officer', ['staff'], { office: 'Office of Student Affairs and Services', title: 'OSAS officer', officeHours: 'Weekdays, 9:00 AM to 4:00 PM' }),
-    user('QCU-PRESIDENT', 'Demo President’s Office Staff', ['staff'], { office: 'Office of the University President', title: 'Staff, Office of the University President' }),
+    // CCS Staff manage the college's computer laboratories (9 December 2026). Guidance, OSAS and the President's Office are
+    // not in ACCS, so their demo accounts are gone.
+    user('CCS-LAB-STAFF', 'Demo Laboratory Staff', ['staff'], { office: 'CCS Computer Laboratory', title: 'CCS laboratory staff', officeHours: 'Weekdays, 8:00 AM to 5:00 PM, CCS Computer Laboratory' }),
     // Inactive until the Dean activates it. The email is a placeholder: activation can replace it.
     user('QCU-SECRETARY', 'CCS Secretary', ['secretary'], { active: false, email: 'secretary@example.invalid', office: 'CCS Office', title: 'CCS secretary', officeHours: 'Monday to Friday, 8:00 AM to 5:00 PM' }),
     ...forumStudents,

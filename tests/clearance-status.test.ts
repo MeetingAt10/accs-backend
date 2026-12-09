@@ -25,7 +25,7 @@ const submit = (student: Agent, id: string) => student.post('/api/pages/P27/acti
 const setCycle = (status: 'Published' | 'Closed', id = 'CYCLE-2026-1') => repo.transact((unit) => { unit.read().cycles.find((c) => c.id === id)!.status = status })
 const addStrikes = (studentId: string, n: number, status?: Strike['status']) => repo.transact((unit) => {
   const db = unit.read()
-  for (let i = 0; i < n; i++) db.strikes.push({ id: `STRIKE-T-${db.strikes.length + 1}`, studentId, reportId: 'RPT-0246', kind: 'report', note: 'Confirmed.', actorId: 'QCU-OSAS', at: '2026-11-11T08:00:00.000Z', ...(status ? { status } : {}) })
+  for (let i = 0; i < n; i++) db.strikes.push({ id: `STRIKE-T-${db.strikes.length + 1}`, studentId, reportId: 'RPT-0246', kind: 'report', note: 'Confirmed.', actorId: 'CCS-LAB-STAFF', at: '2026-11-11T08:00:00.000Z', ...(status ? { status } : {}) })
 })
 const rows = async (agent: Agent, query = '') => {
   const response = await agent.get(`/api/pages/P53${query}`)

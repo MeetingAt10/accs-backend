@@ -22,7 +22,7 @@ describe('the Secretary in Messages', () => {
     const inbox = await secretary.get('/api/pages/P11')
     expect(inbox.status, JSON.stringify(inbox.body)).toBe(200)
     const recipients = (inbox.body.data.recipients as { id: string }[]).map((r) => r.id)
-    expect(recipients).toEqual(expect.arrayContaining(['QCU-STU-IT-A', 'QCU-PROF-IT', 'QCU-CHAIR-CS', 'QCU-OSAS']))
+    expect(recipients).toEqual(expect.arrayContaining(['QCU-STU-IT-A', 'QCU-PROF-IT', 'QCU-CHAIR-CS', 'CCS-LAB-STAFF']))
     expect(recipients).not.toContain('QCU-SECRETARY')
   })
 
@@ -394,7 +394,7 @@ describe('unsent messages', () => {
 
 describe('record access history after the student ID format change', () => {
   it('still lists openings logged under the old QCU-2024-0101 form (code review, 23 November 2026)', async () => {
-    await repo.transact((unit) => { unit.read().audit.push({ id: 'AUDIT-OLD-0101', at: '2026-11-10T08:00:00.000Z', actorId: 'QCU-GUIDANCE', action: 'Record opened', module: 'records', reference: 'QCU-2024-0101', result: 'Recorded' }) })
+    await repo.transact((unit) => { unit.read().audit.push({ id: 'AUDIT-OLD-0101', at: '2026-11-10T08:00:00.000Z', actorId: 'CCS-LAB-STAFF', action: 'Record opened', module: 'records', reference: 'QCU-2024-0101', result: 'Recorded' }) })
     const dean = await login('QCU-FAC-PAULA-DELACRUZ')
     const page = await dean.get('/api/pages/P34?id=QCU-STU-IT-A&purpose=Case%20handling')
     expect(page.status, JSON.stringify(page.body).slice(0, 400)).toBe(200)

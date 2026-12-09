@@ -5,7 +5,6 @@ import { renameAccountIds, renamedAccountIds } from './renames.js'
 import type { DomainTable } from './env.js'
 import { createDynamoRecordStore, RecordConflict, writeLimit, type RecordStore, type RecordWrite, type StoredRecord } from './records.js'
 import { ApiError } from './services.js'
-import { retiredRoles } from './schemas.js'
 import { caseFileStatus, createMemoryRepository, seed, type Collection, type Database, type Repository } from './store.js'
 
 /** The collections kept in the record store, and the domain table each lives in (accs-architecture adr/0004, DOC006). */
@@ -62,7 +61,6 @@ function upgradeReport(row: Row): Row {
     history: history.map((entry) => ({
       ...entry,
       ...(retiredStages.includes(entry.stage) ? { stage: 'dean' } : {}),
-      ...(retiredRoles.includes(entry.actorRole) ? { actorRole: 'staff' } : {}),
     })),
   }
   if (!retired) return upgraded

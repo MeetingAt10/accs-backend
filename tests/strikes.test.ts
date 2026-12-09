@@ -76,7 +76,7 @@ describe('the Dean records a strike, and it counts at once', () => {
 
   it('lets only the Dean record, on a case with the Dean, against a student the concern names', async () => {
     const dean = await login('QCU-FAC-PAULA-DELACRUZ')
-    for (const id of ['QCU-OSAS', 'QCU-GUIDANCE', 'QCU-CHAIR-IT', 'QCU-PROF-IT']) expect([id, (await recordStrike(await login(id))).status]).toEqual([id, 403])
+    for (const id of ['CCS-LAB-STAFF', 'QCU-CHAIR-IT', 'QCU-PROF-IT']) expect([id, (await recordStrike(await login(id))).status]).toEqual([id, 403])
     // RPT-0245 is with the Program Chair, not the Dean.
     expect((await recordStrike(dean, { reportId: 'RPT-0245' })).status).toBe(404)
     const reporter = await recordStrike(dean, { studentId: 'QCU-STU-IT-B' })
@@ -99,10 +99,10 @@ describe('the Dean records a strike, and it counts at once', () => {
   })
 
   it('counts strikes stored without a status, as before', async () => {
-    await repo.transact((unit) => { unit.read().strikes.push({ id: 'STRIKE-0001', studentId: 'QCU-STU-CS', reportId: 'RPT-0246', kind: 'no-show', note: 'Recorded before 11 November.', actorId: 'QCU-OSAS', at: '2026-11-09T08:00:00.000Z' }) })
+    await repo.transact((unit) => { unit.read().strikes.push({ id: 'STRIKE-0001', studentId: 'QCU-STU-CS', reportId: 'RPT-0246', kind: 'no-show', note: 'Recorded before 11 November.', actorId: 'CCS-LAB-STAFF', at: '2026-11-09T08:00:00.000Z' }) })
     const seen = await record(await login('QCU-FAC-PAULA-DELACRUZ'))
     expect(seen.clearance).toMatchObject({ unsettledStrikes: 1, totalStrikes: 1 })
-    expect(seen.strikes[0]).toMatchObject({ status: 'confirmed', kind: 'no-show', recordedBy: expect.objectContaining({ id: 'QCU-OSAS' }) })
+    expect(seen.strikes[0]).toMatchObject({ status: 'confirmed', kind: 'no-show', recordedBy: expect.objectContaining({ id: 'CCS-LAB-STAFF' }) })
   })
 })
 
@@ -132,7 +132,7 @@ describe('a recommendation stored before 8 December 2026', () => {
   it('is decided only by the Dean, on a case with the Dean', async () => {
     await storedRecommendation()
     const dean = await login('QCU-FAC-PAULA-DELACRUZ')
-    expect((await decide(await login('QCU-OSAS'), 'STRIKE-OLD')).status).toBe(403)
+    expect((await decide(await login('CCS-LAB-STAFF'), 'STRIKE-OLD')).status).toBe(403)
     expect((await decide(await login('QCU-CHAIR-IT'), 'STRIKE-OLD')).status).toBe(403)
     await moveTo('RPT-0243', 'chair')
     expect((await decide(dean, 'STRIKE-OLD')).status).toBe(404)
@@ -194,7 +194,7 @@ describe('strikes and the clearance hold (issue #34)', () => {
     }
     // Settling is the Dean's; CCS Staff (the former OSAS account) cannot open student records.
     expect((await settle(await login('QCU-CHAIR-CS'))).status).toBe(403)
-    expect((await (await login('QCU-OSAS')).get('/api/pages/P34?id=QCU-STU-CS&purpose=Case%20handling')).status).toBe(403)
+    expect((await (await login('CCS-LAB-STAFF')).get('/api/pages/P34?id=QCU-STU-CS&purpose=Case%20handling')).status).toBe(403)
     // The reported student cannot open the records page, and the reporter never sees strikes on their concern.
     expect((await (await login('QCU-STU-CS')).get('/api/pages/P34?id=QCU-STU-CS&purpose=Case%20handling')).status).toBe(403)
     const own = (await (await login('QCU-STU-IT-A')).get('/api/pages/P20?id=RPT-0246')).body.data.record

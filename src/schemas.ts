@@ -5,13 +5,14 @@ import { campusCodes, campusYearProblem, mainCampus } from './sections.js'
 import { passwordProblem } from './auth.js'
 
 // The CCS Staff role was removed on 11 November 2026 (#45) and came back limited to the feed, the directory and the own profile.
+// CCS Staff are the college's laboratory staff, not other QCU offices (9 December 2026).
 export const roles = ['student', 'organization', 'professor', 'staff', 'chair', 'dean', 'administrator', 'secretary'] as const
 export const roleSchema = z.enum(roles)
-/** Roles removed on 8 December 2026 (Guidance, OSAS, President's Office). Accounts that held one are kept, as CCS Staff. */
+/** Roles removed on 8 December 2026 (Guidance, OSAS, President's Office). Those offices are not in ACCS, not even as CCS Staff. */
 export const retiredRoles: readonly string[] = ['guidance', 'osas', 'president']
-/** A stored role list as it reads today: retired roles become Staff, unknown roles are dropped, each role once. */
+/** A stored role list as it reads today: retired and unknown roles are dropped, each role once. */
 export function currentRoles(stored: readonly string[]): Role[] {
-  return [...new Set(stored.map((role) => (retiredRoles.includes(role) ? 'staff' : role)))].filter((role): role is Role => (roles as readonly string[]).includes(role))
+  return [...new Set(stored)].filter((role): role is Role => (roles as readonly string[]).includes(role))
 }
 export type Role = z.infer<typeof roleSchema>
 export const roleLabels: Record<Role, string> = { student: 'Student', organization: 'CCS Student Organization', professor: 'Professor', staff: 'CCS Staff', chair: 'Program Chair', dean: 'Dean', administrator: 'System Admin', secretary: 'CCS Secretary' }

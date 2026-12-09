@@ -107,7 +107,7 @@ describe('moderation referrals go to the CCS Secretary (D-04)', () => {
   })
 
   it('keeps other roles out of moderation, and the Dean out of items not sent to the Dean', async () => {
-    for (const id of ['QCU-PROF-IT', 'QCU-CHAIR-IT', 'QCU-OSAS']) {
+    for (const id of ['QCU-PROF-IT', 'QCU-CHAIR-IT', 'CCS-LAB-STAFF']) {
       const agent = await login(id)
       expect([id, (await agent.get('/api/pages/P49')).status]).toEqual([id, 403])
       expect([id, (await moderate(agent, 'MOD-0101', 'remove')).status]).toEqual([id, 403])

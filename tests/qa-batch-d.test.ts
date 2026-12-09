@@ -114,10 +114,10 @@ describe('top search', () => {
   })
 
   it('shows the office under a person with no title (code review, 23 November 2026)', async () => {
-    await repo.transact((unit) => { unit.read().users.find((u) => u.id === 'QCU-GUIDANCE')!.title = '' })
+    await repo.transact((unit) => { unit.read().users.find((u) => u.id === 'CCS-LAB-STAFF')!.title = '' })
     const student = await login('QCU-STU-IT-A')
-    const people = (await student.get('/api/search').query({ q: 'Guidance Officer' })).body.groups.people as { id: string; sub: string }[]
-    expect(people.find((p) => p.id === 'QCU-GUIDANCE')?.sub).toBe('Guidance Office')
+    const people = (await student.get('/api/search').query({ q: 'Laboratory Staff' })).body.groups.people as { id: string; sub: string }[]
+    expect(people.find((p) => p.id === 'CCS-LAB-STAFF')?.sub).toBe('CCS Computer Laboratory')
   })
 
   it('finds cases by reference for a handler, and student records only where the role may open them', async () => {

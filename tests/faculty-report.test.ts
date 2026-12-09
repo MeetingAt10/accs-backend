@@ -99,7 +99,7 @@ describe('a faculty member reports a student', () => {
   })
 
   it('is open to faculty only, uses the concern categories, and needs an active student', async () => {
-    for (const id of ['QCU-STU-IT-B', 'QCU-OSAS', 'ACCS-ADMIN']) expect([id, (await file(await login(id))).status]).toEqual([id, 403])
+    for (const id of ['QCU-STU-IT-B', 'CCS-LAB-STAFF', 'ACCS-ADMIN']) expect([id, (await file(await login(id))).status]).toEqual([id, 403])
     const professor = await login('QCU-PROF-IT')
     expect((await file(professor, { category: 'Coffee' })).status).toBe(400)
     expect((await file(professor, { subcategory: 'Grades' })).status).toBe(400)
@@ -111,7 +111,7 @@ describe('a faculty member reports a student', () => {
     expect(page.canReportStudent).toBe(true)
     expect(page.categoryOptions.map((c: { label: string }) => c.label)).toContain('Bullying')
     expect(page.reportableStudents.map((s: { id: string }) => s.id)).toEqual(expect.arrayContaining(['QCU-STU-IT-A', 'QCU-STU-RESTRICTED']))
-    expect((await (await login('QCU-OSAS')).get('/api/pages/P21')).status).toBe(403)
+    expect((await (await login('CCS-LAB-STAFF')).get('/api/pages/P21')).status).toBe(403)
   })
 
   it('lets the Dean report any CCS student and a Chair only their program\'s', async () => {
