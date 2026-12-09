@@ -1,6 +1,6 @@
 import { DynamoDBClient, QueryCommand, TransactWriteItemsCommand, type AttributeValue } from '@aws-sdk/client-dynamodb'
 
-import type { DomainTable } from './env.js'
+import { isPortalTable, type DomainTable } from './env.js'
 
 // Shared domain state: one item per record in the record's domain table (accs-architecture adr/0004).
 // PK STATE#<collection>, SK the record ID, the record as JSON text in `data`, a numeric `version` that every write
@@ -26,7 +26,13 @@ export class TableMissing extends Error {
     super(`Table not found: ${tables.join(', ')}.`)
   }
 }
-const missingTable = (error: unknown) => (error as { name?: string }).name === 'ResourceNotFoundException'
+// Until the infrastructure release creates a portal table, the API role also has no permission on it, and DynamoDB
+// answers "access denied" rather than "not found" (9 December 2026: Lab Equipment showed a bare error on dev). That
+// counts as not set up for the portal tables only; access denied on the main tables stays an error.
+const missingTable = (error: unknown, tables: readonly DomainTable[]) => {
+  const name = (error as { name?: string }).name
+  return name === 'ResourceNotFoundException' || name === 'AccessDeniedException' && tables.length > 0 && tables.every(isPortalTable)
+}
 
 export interface RecordStore {
   /** Every record of a collection, in ID order. Reads are strongly consistent, so a write by any instance shows at once. */
@@ -55,7 +61,7 @@ export function createDynamoRecordStore(tableOf: (table: DomainTable) => string,
           ExpressionAttributeValues: { ':pk': s(`STATE#${collection}`) },
           ConsistentRead: true,
           ExclusiveStartKey,
-        })).catch((error: unknown) => { throw missingTable(error) ? new TableMissing([table]) : error })
+        })).catch((error: unknown) => { throw missingTable(error, [table]) ? new TableMissing([table]) : error })
         for (const item of page.Items ?? []) {
           records.push({ id: item.SK?.S ?? '', version: Number(item.version?.N ?? 0), data: item.deleted?.BOOL ? undefined : item.data?.S })
         }
@@ -88,7 +94,8 @@ export function createDynamoRecordStore(tableOf: (table: DomainTable) => string,
         }))
       } catch (error) {
         if (isConflict(error)) throw new RecordConflict()
-        if (missingTable(error)) throw new TableMissing([...new Set(writes.map((write) => write.table))])
+        const tables = [...new Set(writes.map((write) => write.table))]
+        if (missingTable(error, tables)) throw new TableMissing(tables)
         throw error
       }
     },
