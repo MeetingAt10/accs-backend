@@ -120,7 +120,7 @@ export type Audit = { id: string; at: string; actorId: string; action: string; m
 export type Moderation = { id: string; itemType: 'post' | 'comment' | 'message'; itemId: string; parentId: string; authorId: string; reporterId?: string; source: 'Filter' | 'User'; reason: string; excerpt: string; status: string; at: string; history: { at: string; actorId: string; decision: string; reason: string }[] }
 export type Database = {
   users: User[]; spaces: Space[]; organizations: Organization[]; posts: Post[]; threads: Thread[]; slots: Slot[]; consultations: Consultation[]; reports: Report[]; drafts: Record<string, Record<string, unknown>>; todos: { id: string; ownerId: string; title: string; date: string; done: boolean }[];
-  events: Event[]; cycles: Cycle[]; assignments: Assignment[]; restrictions: Restriction[]; referrals: Referral[]; strikes: Strike[]; strikeSettlements: StrikeSettlement[]; materials: Material[]; loadSchedules: LoadEntry[]; offenses: { id: string; studentId: string; level: number; summary: string; decisionReference: string; actorRole: string; at: string; status: string }[]; goodMoral: { studentId: string; status: string; decisionSource: string; notes: string; actorId: string; at: string }[]; clusters: { id: string; program: string; title: string; reportIds: string[]; similarity: number; supporting: string; dissenting: string; phrases: string[]; status: string; history: { at: string; actorId: string; decision: string; reason: string }[] }[]; notifications: Notification[]; audit: Audit[]; moderation: Moderation[]; photos: Record<string, string>; settings: Record<string, { theme: string; density: string; priorities: Record<string, string> }>; permissionOverrides: Record<string, PermissionOverride | boolean>; telemetry: { id: string; at: string; category: string; durationMs: number; success: boolean }[]; followUps: { id: string; facultyId: string; actorId: string; note: string; at: string }[];
+  events: Event[]; cycles: Cycle[]; assignments: Assignment[]; restrictions: Restriction[]; referrals: Referral[]; strikes: Strike[]; strikeSettlements: StrikeSettlement[]; materials: Material[]; papers: Paper[]; loadSchedules: LoadEntry[]; offenses: { id: string; studentId: string; level: number; summary: string; decisionReference: string; actorRole: string; at: string; status: string }[]; goodMoral: { studentId: string; status: string; decisionSource: string; notes: string; actorId: string; at: string }[]; clusters: { id: string; program: string; title: string; reportIds: string[]; similarity: number; supporting: string; dissenting: string; phrases: string[]; status: string; history: { at: string; actorId: string; decision: string; reason: string }[] }[]; notifications: Notification[]; audit: Audit[]; moderation: Moderation[]; photos: Record<string, string>; settings: Record<string, { theme: string; density: string; priorities: Record<string, string> }>; permissionOverrides: Record<string, PermissionOverride | boolean>; telemetry: { id: string; at: string; category: string; durationMs: number; success: boolean }[]; followUps: { id: string; facultyId: string; actorId: string; note: string; at: string }[];
 }
 /** What domain rules see while they run. They stay synchronous, so one unit of work is never interleaved with another. */
 export interface UnitOfWork { read(): Database; nextId(prefix: string): string }
@@ -143,6 +143,17 @@ export type Material = { id: string; spaceId: string; kind: 'link' | 'file'; tit
   /** Questions and replies from the subject's students and professors. */
   comments?: Message[] }
 /**
+ * A capstone paper in the Capstone Archive (proposal Phase 2, 9 December 2026). A Program Chair adds the papers of their
+ * program, the Dean any program. Students and alumni read the details and the abstract only; the PDF is for faculty,
+ * the Chairs, the Dean and the Secretary. A withdrawn paper is hidden from readers but never deleted.
+ */
+export type Paper = { id: string; title: string; authors: string[]; adviser?: string; program: string; schoolYear: string; abstract: string; keywords: string[]
+  status: 'draft' | 'published' | 'withdrawn'; createdBy: string; at: string; updatedAt: string; publishedAt?: string
+  /** The confirmed PDF. */
+  file?: { fileName: string; size: number; key: string }
+  /** A PDF being uploaded, not yet confirmed; the confirmed one stays in place until it is. */
+  upload?: { fileName: string; size: number; key: string; at: string } }
+/**
  * A permission change for one role ("role:permission"), decided 20 November 2026: proposed by someone who manages roles,
  * approved or rejected by the Secretary (or the administrator, for the Secretary's own requests). `approved` is the value
  * in force; a new proposal waits beside it. A bare boolean is a proposal stored before approvals existed.
@@ -152,7 +163,7 @@ export type PermissionOverride = {
   proposal?: { allowed: boolean; by: string; at: string; reason?: string }
   decisions: { at: string; by: string; decision: 'Approved' | 'Rejected'; allowed: boolean; reason?: string }[]
 }
-export type Collection = 'reports' | 'consultations' | 'slots' | 'threads' | 'notifications' | 'audit' | 'posts' | 'moderation' | 'drafts' | 'events' | 'todos' | 'cycles' | 'assignments' | 'followUps' | 'restrictions' | 'referrals' | 'strikes' | 'strikeSettlements' | 'materials' | 'loadSchedules' | 'goodMoral' | 'clusters' | 'settings' | 'photos' | 'permissionOverrides' | 'telemetry' | 'organizations'
+export type Collection = 'reports' | 'consultations' | 'slots' | 'threads' | 'notifications' | 'audit' | 'posts' | 'moderation' | 'drafts' | 'events' | 'todos' | 'cycles' | 'assignments' | 'followUps' | 'restrictions' | 'referrals' | 'strikes' | 'strikeSettlements' | 'materials' | 'loadSchedules' | 'goodMoral' | 'clusters' | 'settings' | 'photos' | 'permissionOverrides' | 'telemetry' | 'organizations' | 'papers'
 /**
  * The storage boundary. A backend does its I/O around the work: it loads, runs the work, then commits.
  * - `view`: read-only. Anything the work changes is discarded, and what it returns is detached from the store.
@@ -212,6 +223,23 @@ export const forumStudents: User[] = [
   // evaluations and consultations below. Login-only like the others. Section A is assumed; the subjects are his 1st semester load.
   user(kennyId, 'John Kenny Reyes', ['student'], { campus: 'SB', program: 'BSIT', section: 'A', year: 4, adviserId: 'QCU-PROF-IT', spaceIds: ['SUBJECT-IT4-AL102', 'SUBJECT-IT4-CAP101', 'SUBJECT-IT4-IAS102', 'SUBJECT-IT4-PRC101'] }),
 ]
+/** Made-up capstone papers for the demo archive, with no PDF: one published per program, and a draft. */
+function demoPapers(): Paper[] {
+  const at = '2026-06-15T02:00:00.000Z'
+  const paper = (id: string, program: string, createdBy: string, title: string, authors: string[], adviser: string, abstract: string, keywords: string[], status: Paper['status'] = 'published'): Paper =>
+    ({ id, title, authors, adviser, program, schoolYear: '2025-2026', abstract, keywords, status, createdBy, at, updatedAt: at, ...(status === 'published' ? { publishedAt: at } : {}) })
+  return [
+    paper('PAPER-0101', 'BSIT', 'QCU-CHAIR-IT', 'A Queue Display System for a Campus Registrar', ['Demo Author One', 'Demo Author Two', 'Demo Author Three'], 'Demo Adviser Alpha',
+      'This demo study describes a web-based queue display for a campus registrar. Students take a number from a kiosk, follow their place on a public screen and on their phones, and staff call the next number from a desk page. The system was tested with sample data over two weeks; waiting students reported less crowding at the window.',
+      ['queue management', 'web application', 'registrar']),
+    paper('PAPER-0102', 'BSCS', 'QCU-CHAIR-CS', 'Recognizing Handwritten Filipino Words with a Small Neural Network', ['Demo Author Four', 'Demo Author Five'], 'Demo Adviser Bravo',
+      'This demo study trains a small convolutional network to read handwritten Filipino words from scanned forms. A made-up set of sample words was written by volunteers, split into training and test sets, and the model was compared with a general-purpose text reader. The smaller model ran on an ordinary laptop.',
+      ['machine learning', 'handwriting recognition', 'Filipino']),
+    paper('PAPER-0103', 'BSIT', 'QCU-CHAIR-IT', 'An Inventory Tracker for a Computer Laboratory', ['Demo Author Six', 'Demo Author Seven'], 'Demo Adviser Alpha',
+      'This demo draft describes a tracker for the equipment of a computer laboratory: items, loans and repairs, with reminders when a borrowed item is due.',
+      ['inventory', 'laboratory'], 'draft'),
+  ]
+}
 export function seed(includeRoster = seedRoster): Database {
   const users: User[] = [
     user('QCU-STU-IT-A', 'Demo Student Foxtrot', ['student'], { campus: 'SB', program: 'BSIT', section: 'A', year: 3, studentId: '24-0101', adviserId: 'QCU-PROF-IT', spaceIds: ['SPACE-IT-A', 'SUBJECT-IT-DS'], organizationIds: ['ORG-COMPUTING', 'ORG-JPCS'] }),
@@ -500,6 +528,7 @@ export function seed(includeRoster = seedRoster): Database {
     strikes: [],
     strikeSettlements: [],
     materials: [],
+    papers: demoPapers(),
     loadSchedules: [], goodMoral: [],
     clusters: [{ id: 'CLUSTER-0101', program: 'BSIT', title: 'Lab schedule changes', reportIds: ['RPT-0241', 'RPT-0242', 'RPT-0243'], similarity: 86, supporting: 'Reports say students could not plan their lab work after the timetable changed.', dissenting: 'One report says a corrected notice was posted later.', phrases: ['lab timetable', 'schedule changes'], status: 'To review', history: [] }, { id: 'CLUSTER-0102', program: 'BSCS', title: 'BSCS lab schedule notices', reportIds: ['RPT-0248', 'RPT-0250'], similarity: 81, supporting: 'Both reports say lab schedule changes were announced late.', dissenting: 'The reports are about different weeks.', phrases: ['lab schedule', 'notice'], status: 'To review', history: [] }],
     notifications: [...users.map((u, index) => ({ id: `NOTIF-${index + 1}`, recipientId: u.id, kind: 'announcement', title: 'New college announcement', body: 'Final exams, clearance and grades. Open the feed to read it.', priority: 'normal', pageId: 'P04', at: t('2026-11-23', '01:00'), read: false })),

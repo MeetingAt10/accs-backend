@@ -40,6 +40,7 @@ describe('where each collection is stored', () => {
       drafts: 'ccs_assistant', telemetry: 'ccs_assistant',
       permissionOverrides: 'ccs_identity',
       photos: 'ccs_identity',
+      papers: 'ccs_archive',
     })
   })
 })

@@ -75,7 +75,7 @@ The proposal's portals each get a table of their own: `ccs_services` (Request Fo
 
 - A unit of work that names no collections loads `defaultCollections`: every stored collection except those in a portal table. Only a portal's own pages, which name their collections, read a portal table, so every other page keeps working without it.
 - A table DynamoDB does not have (`ResourceNotFoundException`, on a read or a write) is reported as `TableMissing`, and the request answers `503 NOT_SET_UP` ("This part of ACCS is not set up yet").
-- No collection lives in a portal table yet; each portal adds its own as it is built.
+- Each portal adds its own collections as it is built: `papers` (the Capstone Archive) is in `ccs_archive`.
 
 Portal files reuse the class material upload flow and its bucket, under `materials/<area>/<record>/<file>/<name>` (`portalFiles`, `portalFileProblem` and `portalFileKey` in `src/material-storage.ts`): request attachments (PDF or pictures, 10 MB, five per request), laboratory photos (10 MB), capstone papers (PDF, 20 MB), news pictures (10 MB) and documents (the class material types, 25 MB).
 
@@ -84,6 +84,16 @@ Once a day an EventBridge rule invokes the Lambda with `{ "source": "accs.schedu
 Portal pages take the IDs P55 to P99. The `alumni` role (Alumni) is a single-role account that, for now, reaches only its own account; each alumni portal adds its permissions.
 
 Four collections stay on the seed, per instance: `users` (accounts come from the auth store below), `spaces` (only changed from the auth store), and `organizations` and `offenses` (no route writes them). `src/records.ts` holds the small `RecordStore` interface (`list`, `write`), its DynamoDB implementation, and an in-memory one the tests use to run two app instances over one store.
+
+## Capstone Archive
+
+Page P55 (`src/archive.ts`, proposal Phase 2, decided 9 December 2026). It loads only `papers`, so it answers `503 NOT_SET_UP` until `ccs_archive` is deployed while every other page keeps working.
+
+- **Reading:** every college role but the System Admin reads the published papers: title, authors, adviser, program, school year, keywords, and the abstract (shortened in the list, whole with `?id=`). Filters: `q` (any of those words), `program`, `year` (the first year of the school year) and, for those who manage papers, `status`.
+- **The PDF:** only faculty, the Program Chairs, the Dean and the CCS Secretary open it (`archive.download`), through `GET /api/archive/papers/:id/file` (a five-minute signed link; `?inline=1` to view it in the browser). Students, organization accounts and alumni never do, even if an approved permission change gave their role `archive.download`; they see no file details at all.
+- **Managing:** a Program Chair adds and edits the papers of their own program, the Dean those of any program (`archive.manage`, actions `savePaper`, `publishPaper`, `withdrawPaper` with a reason, `deletePaper`). A paper starts as a draft and is published only once its PDF is confirmed. A paper that was ever published is withdrawn (hidden from readers, and can be published again), never deleted; only a draft is deleted, with its stored files. Every change goes to the audit trail.
+- **Uploading:** `POST /api/archive/papers/:id/upload` (`fileName`, `contentType`, `size`; PDF only, at most 20 MB) returns a signed PUT, then `POST /api/archive/papers/:id/upload/complete` checks the stored size and type and keeps a copy the upload address cannot reach, under `materials/archive/<paper>/<file>/<name>`. A published paper keeps its current PDF until a replacement is confirmed; the replaced file and the upload are then removed.
+- The seed has three made-up papers: one published per program (BSIT, BSCS, no PDF) and a BSIT draft.
 
 ## Accounts and sign-in
 
