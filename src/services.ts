@@ -10,6 +10,7 @@ import { isRealDate, reactionKinds, type ReactionKind, loadRowSchema, materialUp
 import { refineAnswer, type AssistantReply } from './assistant-ai.js'
 import { archiveAction, archivePage, archivePageId, isArchiveAction } from './archive.js'
 import { borrowPageId, isLabAction, labAction, labPage, labPageId } from './lab.js'
+import { isRequestAction, queuePageId, formsPageId, requestAction, requestPage, requestsPageId } from './requests.js'
 import { alumniAction, alumniPage, directoryPageId, graduatesPageId, isAlumniAction, tracerPageId } from './alumni.js'
 import type { GraduateChange } from './accounts.js'
 import { allowedPages, ownOrganizationId, roleHas, lockedPermissions, setApprovedOverrides, canActCase, earlierConsent, canAudience, canReadCase, isEarlierHandler, overseesCase, canCountCase, canFacultyResult, canPage, canPublish, canReach, canSpace, canStudentRecord, canThread, canViewCase, hasPermission, hasRole, isOrganizationMember, pageTitles, permissionRoles, permissions, scopeLabel } from './access.js'
@@ -681,6 +682,7 @@ export function getPage(repo:Repository,user:User,pageId:string,query:PageQuery=
   if(pageId===archivePageId)return archivePage(repo,user,query)
   if(pageId===labPageId||pageId===borrowPageId)return labPage(repo,user,pageId,query)
   if(pageId===directoryPageId||pageId===tracerPageId||pageId===graduatesPageId)return alumniPage(repo,user,pageId,query)
+  if(pageId===requestsPageId||pageId===queuePageId||pageId===formsPageId)return requestPage(repo,user,pageId,query)
   const work=(unit:UnitOfWork)=>readPage(unit,user,pageId,query)
   // P22 commits too, only to stamp the first opening by a handling office (the Read step); nothing changes after that.
   return pageId==='P34'||pageId==='P22'?repo.transact(work):repo.view(work)
@@ -1246,6 +1248,7 @@ export async function performAction(repo:Repository,user:User,pageId:string,requ
   if(isArchiveAction(request.action))return archiveAction(repo,user,pageId,request,files)
   if(isLabAction(request.action))return labAction(repo,user,pageId,request)
   if(isAlumniAction(request.action))return alumniAction(repo,user,pageId,request,saveGraduates)
+  if(isRequestAction(request.action))return requestAction(repo,user,pageId,request)
   // Page access first, so a request this page refuses copies no files; a refused or failed action removes its copies.
   if(fileActions.includes(request.action)&&(!canPage(user,pageId)||!actionPages[request.action]?.includes(pageId)))throw deny()
   const fileKeys=fileActions.includes(request.action)?await checkMessageFiles(repo,user,request,files):new Map<string,string>()
