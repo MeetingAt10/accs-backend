@@ -48,6 +48,9 @@ export const persisted: Record<Collection, DomainTable> = {
   alumniProfiles: 'ccs_alumni',
   tracerRounds: 'ccs_alumni',
   tracerResponses: 'ccs_alumni',
+  // Request Forms (Phase 5). Only its pages name them.
+  requestTypes: 'ccs_services',
+  serviceRequests: 'ccs_services',
 }
 const stored = Object.keys(persisted) as Collection[]
 /**
