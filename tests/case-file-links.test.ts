@@ -4,13 +4,12 @@ import request from 'supertest'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { createApp } from '../src/app.js'
-import { createMemoryAuthStore } from '../src/auth.js'
 import { createMemoryRepository } from '../src/store.js'
-import { seedPassword } from './helpers.js'
+import { seedPassword, setUpAuthStore } from './helpers.js'
 
 let repo: ReturnType<typeof createMemoryRepository>
 let app: ReturnType<typeof createApp>
-beforeEach(() => { repo = createMemoryRepository(); app = createApp(repo, { authStore: createMemoryAuthStore() }) })
+beforeEach(() => { repo = createMemoryRepository(); app = createApp(repo, { authStore: setUpAuthStore() }) })
 
 async function login(id: string) {
   const agent = request.agent(app)
@@ -19,27 +18,27 @@ async function login(id: string) {
 }
 
 describe('opening a case by its Case File number', () => {
-  it('opens the same case as its report ID, for Guidance, OSAS and the student', async () => {
-    const guidance = await login('QCU-GUIDANCE')
-    const byNumber = await guidance.get('/api/pages/P22?id=CF-0245')
+  it('opens the same case as its report ID, for the Program Chair, the Dean and the student', async () => {
+    const chair = await login('QCU-CHAIR-IT')
+    const byNumber = await chair.get('/api/pages/P22?id=CF-0245')
     expect(byNumber.status).toBe(200)
     expect(byNumber.body.data.record).toMatchObject({ id: 'RPT-0245', caseFileId: 'CF-0245' })
-    expect((await (await login('QCU-OSAS')).get('/api/pages/P22?id=CF-0246')).body.data.record).toMatchObject({ id: 'RPT-0246' })
+    expect((await (await login('QCU-FAC-PAULA-DELACRUZ')).get('/api/pages/P22?id=CF-0246')).body.data.record).toMatchObject({ id: 'RPT-0246' })
     expect((await (await login('QCU-STU-IT-A')).get('/api/pages/P20?id=CF-0245')).body.data.record).toMatchObject({ id: 'RPT-0245' })
   })
 
   it('takes actions named by the Case File number', async () => {
-    const guidance = await login('QCU-GUIDANCE')
-    const acted = await guidance.post('/api/pages/P22/actions').send({ action: 'addNote', recordId: 'CF-0245', payload: { body: 'Session booked.' } })
+    const chair = await login('QCU-CHAIR-IT')
+    const acted = await chair.post('/api/pages/P22/actions').send({ action: 'addNote', recordId: 'CF-0245', payload: { body: 'Session booked.' } })
     expect(acted.status, JSON.stringify(acted.body)).toBe(200)
     expect(repo.read().reports.find((r) => r.id === 'RPT-0245')!.notes.at(-1)!.body).toBe('Session booked.')
   })
 
   it('keeps every access rule: no one gets a case through its number that they could not open by its ID', async () => {
-    // Guidance does not handle RPT-0246 (now with OSAS) as the current office; the student who did not file it gets nothing.
+    // The Program Chair does not handle RPT-0246 (now with the Dean) as the current office; the student who did not file it gets nothing.
     expect((await (await login('QCU-STU-IT-B')).get('/api/pages/P20?id=CF-0245')).status).toBe(404)
     expect((await (await login('QCU-PROF-OTHER')).get('/api/pages/P22?id=CF-0245')).status).toBe(404)
-    expect((await (await login('QCU-GUIDANCE')).post('/api/pages/P22/actions').send({ action: 'addNote', recordId: 'CF-0246', payload: { body: 'x' } })).status).toBe(404)
-    expect((await (await login('QCU-GUIDANCE')).get('/api/pages/P22?id=CF-9999')).status).toBe(404)
+    expect((await (await login('QCU-CHAIR-IT')).post('/api/pages/P22/actions').send({ action: 'addNote', recordId: 'CF-0246', payload: { body: 'x' } })).status).toBe(404)
+    expect((await (await login('QCU-CHAIR-IT')).get('/api/pages/P22?id=CF-9999')).status).toBe(404)
   })
 })

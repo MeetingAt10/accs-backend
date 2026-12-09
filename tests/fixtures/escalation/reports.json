@@ -171,19 +171,19 @@
   {
    "text": "hinipuan ako ng isang estudyante sa hallway",
    "conflict": [],
-   "route": "guidance",
+   "route": "dean",
    "critical": true
   },
   {
    "text": "may nagbanta sa akin na papatayin daw ako sa group chat",
    "conflict": [],
-   "route": "guidance",
+   "route": "dean",
    "critical": true
   },
   {
    "text": "Hinipuan ako ni sir sa faculty room.",
    "conflict": [],
-   "route": "guidance",
+   "route": "dean",
    "critical": true,
    "note": "critical report where the faculty member is only called sir"
   },

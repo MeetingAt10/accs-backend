@@ -1,9 +1,9 @@
 // Word lists for the rule-based escalation engine (docs/deltas/2026-11-09-context-aware-escalation-engine.md).
-// Program Chairs and Guidance review these each semester. Bump LEXICON_VERSION on every change, because each
+// Program Chairs and the Dean review these each semester. Bump LEXICON_VERSION on every change, because each
 // routing decision stores the version it used. Entries are written plainly; they go through the same normalize()
 // as report text, so "ma'am" and "maam" are the same entry.
 
-export const ENGINE_VERSION = 'escalation-0.2.0'
+export const ENGINE_VERSION = 'escalation-0.3.0'
 export const LEXICON_VERSION = 'lexicon-2026-11-11'
 
 /** Thresholds and switches. The higher-office bypass stays off until escalation authority is approved. */
@@ -15,8 +15,9 @@ export const escalationConfig = {
   similarityThreshold: 0.8,
   // A Program Chair conflict sends the concern to the Dean; a Dean conflict keeps the Dean out of the report.
   higherBypass: process.env.ESCALATION_HIGHER_BYPASS === 'true',
-  // A critical concern (harassment, threat, self-harm) starts at the Guidance Office. On unless ESCALATION_CRITICAL_TO_GUIDANCE=false.
-  criticalToGuidance: process.env.ESCALATION_CRITICAL_TO_GUIDANCE !== 'false',
+  // A critical concern (harassment, threat, self-harm) goes straight to the Dean (decided 8 December 2026: Guidance is not
+  // an ACCS office). On unless ESCALATION_CRITICAL_TO_DEAN=false; the former ESCALATION_CRITICAL_TO_GUIDANCE is still read.
+  criticalToDean: (process.env.ESCALATION_CRITICAL_TO_DEAN ?? process.env.ESCALATION_CRITICAL_TO_GUIDANCE) !== 'false',
 }
 
 export const honorifics = ['sir', 'maam', 'mam', 'miss', 'ms', 'mr', 'mrs', 'prof', 'professor', 'propesor', 'dr', 'doc', 'teacher', 'titser']

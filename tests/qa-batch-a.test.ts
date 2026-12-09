@@ -3,13 +3,12 @@ import request from 'supertest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createApp } from '../src/app.js'
-import { createMemoryAuthStore } from '../src/auth.js'
 import { createMemoryRepository } from '../src/store.js'
-import { seedPassword } from './helpers.js'
+import { seedPassword, setUpAuthStore } from './helpers.js'
 
 let repo: ReturnType<typeof createMemoryRepository>
 let app: ReturnType<typeof createApp>
-beforeEach(() => { repo = createMemoryRepository(); app = createApp(repo, { authStore: createMemoryAuthStore() }) })
+beforeEach(() => { repo = createMemoryRepository(); app = createApp(repo, { authStore: setUpAuthStore() }) })
 
 async function login(id: string) {
   const agent = request.agent(app)
@@ -40,7 +39,7 @@ describe('restriction notifications', () => {
     expect(paused).toHaveLength(1)
     expect(paused[0]!.body).toBe(`Paused until ${until}: Posting. Reason: Code of conduct, section 4`)
     // Lifting it says so too.
-    expect((await admin.post('/api/pages/P35/actions').send({ action: 'liftRestriction', recordId: applied.body.record.id, reason: 'Settled with OSAS', payload: {} })).status).toBe(200)
+    expect((await admin.post('/api/pages/P35/actions').send({ action: 'liftRestriction', recordId: applied.body.record.id, reason: 'Settled with the Dean', payload: {} })).status).toBe(200)
     const after = ((await student.get('/api/pages/P40')).body.data.notifications as { kind: string; body: string }[]).filter((n) => n.kind === 'restriction').map((n) => n.body)
     expect(after).toContain('Available again: Posting.')
   })
@@ -61,8 +60,8 @@ describe('restriction change requests', () => {
     const admin = await login('ACCS-ADMIN')
     const until = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10)
     const applied = await admin.post('/api/pages/P35/actions').send({ action: 'applyRestriction', reason: 'r', payload: { studentId: 'QCU-STU-IT-A', features: ['post.create'], until, basis: 'b', decisionReference: 'd' } })
-    const guidance = await login('QCU-GUIDANCE')
-    const asked = await guidance.post('/api/pages/P35/actions').send({ action: 'referRestriction', reason: 'Student apologised', payload: { studentId: 'QCU-STU-IT-A', change: 'Lift' } })
+    const dean = await login('QCU-FAC-PAULA-DELACRUZ')
+    const asked = await dean.post('/api/pages/P35/actions').send({ action: 'referRestriction', reason: 'Student apologised', payload: { studentId: 'QCU-STU-IT-A', change: 'Lift' } })
     expect(asked.status, JSON.stringify(asked.body)).toBe(200)
     expect((await admin.post('/api/pages/P35/actions').send({ action: 'liftRestriction', recordId: applied.body.record.id, reason: 'As asked', payload: {} })).status).toBe(200)
     const referral = await repo.transact((unit) => unit.read().referrals.find((r) => r.id === asked.body.record.id))
@@ -89,18 +88,18 @@ describe('event contacts', () => {
 
 describe('opening a student record with a note', () => {
   it('opens the record and keeps the note in the access log ("This page didn\'t load" before)', async () => {
-    const guidance = await login('QCU-GUIDANCE')
-    const page = await guidance.get('/api/pages/P34').query({ id: 'QCU-STU-IT-A', purpose: 'Case handling', note: 'Checking the October report' })
+    const dean = await login('QCU-FAC-PAULA-DELACRUZ')
+    const page = await dean.get('/api/pages/P34').query({ id: 'QCU-STU-IT-A', purpose: 'Case handling', note: 'Checking the October report' })
     expect(page.status, JSON.stringify(page.body)).toBe(200)
     expect(page.body.data.record).toBeTruthy()
     const opened = await repo.transact((unit) => unit.read().audit.filter((entry) => entry.action === 'Record opened').at(-1))
-    expect(opened).toMatchObject({ actorId: 'QCU-GUIDANCE', purpose: 'Case handling', reason: 'Checking the October report' })
+    expect(opened).toMatchObject({ actorId: 'QCU-FAC-PAULA-DELACRUZ', purpose: 'Case handling', reason: 'Checking the October report' })
   })
 
   it('still opens without a note, and refuses a note over 500 characters', async () => {
-    const guidance = await login('QCU-GUIDANCE')
-    expect((await guidance.get('/api/pages/P34').query({ id: 'QCU-STU-IT-A', purpose: 'Case handling' })).status).toBe(200)
-    expect((await guidance.get('/api/pages/P34').query({ id: 'QCU-STU-IT-A', purpose: 'Case handling', note: 'x'.repeat(501) })).status).toBe(400)
+    const dean = await login('QCU-FAC-PAULA-DELACRUZ')
+    expect((await dean.get('/api/pages/P34').query({ id: 'QCU-STU-IT-A', purpose: 'Case handling' })).status).toBe(200)
+    expect((await dean.get('/api/pages/P34').query({ id: 'QCU-STU-IT-A', purpose: 'Case handling', note: 'x'.repeat(501) })).status).toBe(400)
   })
 })
 

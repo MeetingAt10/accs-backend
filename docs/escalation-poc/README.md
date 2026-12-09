@@ -9,7 +9,7 @@ The student files the report on P19. While the request runs, the API picks the *
 
 | First match wins | First office | Kept out (`involvedUserIds`) |
 |---|---|---|
-| Critical words (on by default; `ESCALATION_CRITICAL_TO_GUIDANCE=false` turns it off) | Guidance Office | — |
+| Critical words (on by default; `ESCALATION_CRITICAL_TO_DEAN=false` turns it off; the former `ESCALATION_CRITICAL_TO_GUIDANCE` is still read) | Dean | — |
 | Student ticked "about my adviser", sent `conflictedAdviser`, listed the adviser, or wrote the adviser's full name | Program Chair | adviser |
 | Adviser conflict score ≥ 0.60 | Program Chair | adviser |
 | Subject professor conflict ≥ 0.60 | Program Chair | that professor |
@@ -18,9 +18,9 @@ The student files the report on P19. While the request runs, the API picks the *
 | Otherwise | Adviser | — |
 | Program Chair conflict ≥ 0.60 (a chair who also teaches the student counts as the chair), with `ESCALATION_HIGHER_BYPASS=true` (off by default) | Dean | chair |
 
-When a switch is off, the row falls through and the handler gets a note instead ("The Program Chair may be involved", "Consider referring this concern to the Guidance Office"). The critical-word switch is on by default. The higher-office bypass stays off until the escalation authority decision is approved. A report that starts at Guidance has no case file, so the queue hides it.
+When a switch is off, the row falls through and the handler gets a note instead ("The Program Chair may be involved", "Consider referring the student to the QCU Guidance Office"). The critical-word switch is on by default. The higher-office bypass stays off until the escalation authority decision is approved.
 
-If no active Guidance user can receive a critical report, it goes to the Program Chair instead, never the adviser, and the history records the reason. If the chair cannot receive it either, the request is refused with 409.
+If no active Dean can receive a critical report, it goes to the Program Chair instead, never the adviser, and the history records the reason. If the chair cannot receive it either, the request is refused with 409.
 
 `bypassed` now means "the report went around the adviser" for every Program Chair row, including whole-program and possible-conflict reports. Those reports also lock the adviser out, and they count in the "Adviser bypassed" tag, the chair's Bypassed tab and the analytics figure. `aboutAdvisor` is set only when the adviser is the concern.
 
@@ -103,7 +103,7 @@ cd accs-system/backend-escalation && NODE_ENV=development PORT=3100 CORS_ORIGIN=
 cd accs-system/frontend-escalation && ACCS_DEV_API_TARGET=http://localhost:3100 npx vite --port 5273
 ```
 
-Sign in as `QCU-STU-CS` and open the dev toolbox (bottom right), then choose **Escalation lab**. To test the Dean route, start the API with `ESCALATION_HIGHER_BYPASS=true`. To test routing without the Guidance route, start it with `ESCALATION_CRITICAL_TO_GUIDANCE=false`.
+Sign in as `QCU-STU-CS` and open the dev toolbox (bottom right), then choose **Escalation lab**. To test the Dean route, start the API with `ESCALATION_HIGHER_BYPASS=true`. To test routing without the critical route to the Dean, start it with `ESCALATION_CRITICAL_TO_DEAN=false`.
 
 ## Not built yet
 
@@ -114,4 +114,3 @@ Sign in as `QCU-STU-CS` and open the dev toolbox (bottom right), then choose **E
 - A self-hosted decision model as a shadow second opinion. It is planned in [the decision-model plan](../plans/2026-11-11-decision-model-shadow-plan.md) and needs approval before it can affect routing.
 - An admin screen for thresholds and lexicons. For now they live in `lexicon.ts` and two environment variables.
 - Group titles and phrases come from report text. A report whose chair is listed as involved, or one marked confidential after it was filed, still feeds them. The same student filing twice forms a group.
-- Stale text not touched here: the frontend `nextOffices` still lists the President's Office, the FAQ "How are reports routed?" describes the old rule, and the delta still has a row for the President's Office.

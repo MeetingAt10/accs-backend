@@ -4,7 +4,7 @@ import { dirname } from 'node:path'
 import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
 
 import { env, onLambda } from './env.js'
-import type { User } from './schemas.js'
+import { currentRoles, type User } from './schemas.js'
 
 // Password hashing: scrypt, stored as `scrypt$<salt b64>$<hash b64>`.
 const scryptOptions = { N: 16384, r: 8, p: 1 }
@@ -70,7 +70,8 @@ const empty = (): AuthData => ({ users: [], credentials: {}, advisorAssignments:
 // Reset codes moved to ccs_identity; a leftover `resets` key in an old object is dropped on the next write.
 const parse = (text: string): AuthData => {
   const { users, credentials, advisorAssignments, permissionGrants } = { ...empty(), ...JSON.parse(text) } as AuthData
-  return { users, credentials, advisorAssignments, ...(permissionGrants ? { permissionGrants } : {}) }
+  // A retired role reads as Staff (8 December 2026); the next write stores it that way.
+  return { users: users.map((user) => ({ ...user, roles: currentRoles(user.roles) })), credentials, advisorAssignments, ...(permissionGrants ? { permissionGrants } : {}) }
 }
 
 function simpleStore(read: () => AuthData, write: (data: AuthData) => void): AuthStore {

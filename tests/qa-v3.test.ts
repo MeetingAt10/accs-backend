@@ -161,29 +161,29 @@ describe('permission change requests', () => {
   it('changes nothing until the Secretary approves, then applies to everyone with that role', async () => {
     const secretary = await secretarySession(app)
     const admin = await login('ACCS-ADMIN')
-    const proposed = await propose(admin, 'osas', 'post.create', false)
+    const proposed = await propose(admin, 'organization', 'post.create', false)
     expect(proposed.status, JSON.stringify(proposed.body)).toBe(200)
     expect(proposed.body.message).toBe('Sent to the CCS Secretary for approval.')
-    expect(await permissionsOf('QCU-OSAS')).toContain('post.create')
+    expect(await permissionsOf('QCU-ORG')).toContain('post.create')
     // The Secretary is told, and sees the request as one she can decide.
-    expect(repo.read().notifications.some((n) => n.kind === 'permission' && n.recordId === 'osas:post.create')).toBe(true)
+    expect(repo.read().notifications.some((n) => n.kind === 'permission' && n.recordId === 'organization:post.create')).toBe(true)
     const matrix = (await secretary.get('/api/pages/P48')).body.data
-    expect(matrix.permissionRequests).toEqual([expect.objectContaining({ key: 'osas:post.create', allowed: false, proposedBy: 'Demo Administrator', canDecide: true })])
-    expect((await decide(secretary, 'osas:post.create', 'approve')).status).toBe(200)
-    expect(await permissionsOf('QCU-OSAS')).not.toContain('post.create')
-    const osas = await login('QCU-OSAS')
-    expect((await act(osas, 'P05', 'createPost', { title: 'Office hours', body: 'We are open.', audience: 'college', kind: 'discussion', label: 'Discussion' })).status).toBe(403)
+    expect(matrix.permissionRequests).toEqual([expect.objectContaining({ key: 'organization:post.create', allowed: false, proposedBy: 'Demo System Admin', canDecide: true })])
+    expect((await decide(secretary, 'organization:post.create', 'approve')).status).toBe(200)
+    expect(await permissionsOf('QCU-ORG')).not.toContain('post.create')
+    const organization = await login('QCU-ORG')
+    expect((await act(organization, 'P05', 'createPost', { title: 'Office hours', body: 'We are open.', audience: 'organization:ORG-COMPUTING', kind: 'discussion', label: 'Discussion' })).status).toBe(403)
     const after = (await secretary.get('/api/pages/P48')).body.data
     expect(after.permissionRequests).toEqual([])
-    expect(after.permissionMatrix.find((row: { key: string }) => row.key === 'post.create').roles).not.toContain('osas')
+    expect(after.permissionMatrix.find((row: { key: string }) => row.key === 'post.create').roles).not.toContain('organization')
   })
 
   it('leaves the permission as it was when the request is rejected', async () => {
     const secretary = await secretarySession(app)
     const admin = await login('ACCS-ADMIN')
-    await propose(admin, 'osas', 'post.create', false)
-    expect((await decide(secretary, 'osas:post.create', 'reject')).status).toBe(200)
-    expect(await permissionsOf('QCU-OSAS')).toContain('post.create')
+    await propose(admin, 'organization', 'post.create', false)
+    expect((await decide(secretary, 'organization:post.create', 'reject')).status).toBe(200)
+    expect(await permissionsOf('QCU-ORG')).toContain('post.create')
   })
 
   it('applies the Secretary\'s own change at once, audited, with no request (QA v5 D2)', async () => {
@@ -198,10 +198,10 @@ describe('permission change requests', () => {
 
   it('does not let the administrator approve or reject requests (QA v5 D2)', async () => {
     const admin = await login('ACCS-ADMIN')
-    await propose(admin, 'osas', 'post.create', false)
-    expect((await decide(admin, 'osas:post.create', 'approve')).status).toBe(403)
-    expect((await decide(admin, 'osas:post.create', 'reject')).status).toBe(403)
-    expect(await permissionsOf('QCU-OSAS')).toContain('post.create')
+    await propose(admin, 'organization', 'post.create', false)
+    expect((await decide(admin, 'organization:post.create', 'approve')).status).toBe(403)
+    expect((await decide(admin, 'organization:post.create', 'reject')).status).toBe(403)
+    expect(await permissionsOf('QCU-ORG')).toContain('post.create')
   })
 
   it('keeps who manages roles, accounts, approvals and the audit trail out of reach of any request', async () => {
@@ -214,27 +214,33 @@ describe('permission change requests', () => {
 
   it('refuses a decision from someone who does not review permissions', async () => {
     const admin = await login('ACCS-ADMIN')
-    await propose(admin, 'osas', 'post.create', false)
+    await propose(admin, 'organization', 'post.create', false)
     const dean = await login('QCU-FAC-PAULA-DELACRUZ')
-    expect((await decide(dean, 'osas:post.create', 'approve')).status).toBe(403)
+    expect((await decide(dean, 'organization:post.create', 'approve')).status).toBe(403)
+  })
+
+  it('drops a waiting request for a role removed on 8 December 2026', async () => {
+    const secretary = await secretarySession(app)
+    await repo.transact((unit) => { unit.read().permissionOverrides['osas:post.create'] = { decisions: [], proposal: { allowed: false, by: 'ACCS-ADMIN', at: new Date().toISOString(), reason: 'Filed before the change' } } })
+    expect((await secretary.get('/api/pages/P48')).body.data.permissionRequests).toEqual([])
   })
 
   it('records a decision and tells the proposer when the Secretary edits a waiting request directly', async () => {
     const secretary = await secretarySession(app)
     const admin = await login('ACCS-ADMIN')
-    await propose(admin, 'osas', 'post.create', false)
-    expect((await propose(secretary, 'osas', 'post.create', true)).status).toBe(200)
+    await propose(admin, 'organization', 'post.create', false)
+    expect((await propose(secretary, 'organization', 'post.create', true)).status).toBe(200)
     const decisions = (await secretary.get('/api/pages/P48')).body.data.permissionDecisions
-    expect(decisions).toEqual(expect.arrayContaining([expect.objectContaining({ key: 'osas:post.create', decision: 'Rejected', allowed: false, reason: 'Changed directly by the CCS Secretary' })]))
-    expect(repo.read().notifications.some((n) => n.kind === 'permission' && n.recordId === 'osas:post.create' && n.body?.includes('rejected'))).toBe(true)
+    expect(decisions).toEqual(expect.arrayContaining([expect.objectContaining({ key: 'organization:post.create', decision: 'Rejected', allowed: false, reason: 'Changed directly by the CCS Secretary' })]))
+    expect(repo.read().notifications.some((n) => n.kind === 'permission' && n.recordId === 'organization:post.create' && n.body?.includes('rejected'))).toBe(true)
     expect((await secretary.get('/api/pages/P48')).body.data.permissionRequests).toEqual([])
   })
 
   it('does not let the Secretary decide a request she filed herself', async () => {
     const secretary = await secretarySession(app)
     const me = repo.read().users.find((u) => u.roles.includes('secretary'))!
-    await repo.transact((unit) => { unit.read().permissionOverrides['osas:post.create'] = { decisions: [], proposal: { allowed: false, by: me.id, at: new Date().toISOString(), reason: 'Filed before deploy' } } })
-    expect((await decide(secretary, 'osas:post.create', 'approve')).status).toBe(403)
+    await repo.transact((unit) => { unit.read().permissionOverrides['organization:post.create'] = { decisions: [], proposal: { allowed: false, by: me.id, at: new Date().toISOString(), reason: 'Filed before deploy' } } })
+    expect((await decide(secretary, 'organization:post.create', 'approve')).status).toBe(403)
     expect((await secretary.get('/api/pages/P48')).body.data.permissionRequests[0].canDecide).toBe(false)
   })
 })
@@ -282,10 +288,10 @@ describe('an approved permission change on every instance', () => {
     }
     const secretary = await secretarySession(first)
     const admin = await signInTo(first, 'ACCS-ADMIN')
-    expect((await act(admin, 'P48', 'updatePermission', { role: 'osas', permission: 'post.create', allowed: false }, undefined, 'QA check')).status).toBe(200)
-    expect((await act(secretary, 'P48', 'decidePermission', { key: 'osas:post.create', decision: 'approve' }, undefined, 'Agreed')).status).toBe(200)
-    const osasElsewhere = await signInTo(second, 'QCU-OSAS')
-    expect((await osasElsewhere.get('/api/session')).body.permissions).not.toContain('post.create')
+    expect((await act(admin, 'P48', 'updatePermission', { role: 'organization', permission: 'post.create', allowed: false }, undefined, 'QA check')).status).toBe(200)
+    expect((await act(secretary, 'P48', 'decidePermission', { key: 'organization:post.create', decision: 'approve' }, undefined, 'Agreed')).status).toBe(200)
+    const organizationElsewhere = await signInTo(second, 'QCU-ORG')
+    expect((await organizationElsewhere.get('/api/session')).body.permissions).not.toContain('post.create')
   })
 
   it('keeps a decision made on another instance when this one decides a different permission (code review, 23 November 2026)', async () => {

@@ -1,6 +1,6 @@
 // Issue #33: evaluation is required for clearance, so each student has a completion status per cycle (baseline chapter
 // 9.2). Finished: every student-form evaluation submitted. Not finished: the cycle is still open. Missing: the cycle
-// closed first. The Secretary, the Dean and OSAS list students across the college on P53 (Clearance), the Program Chair
+// closed first. The Secretary and the Dean list students across the college on P53 (Clearance), the Program Chair
 // their own program; a student sees their own status on P26.
 import request from 'supertest'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -64,8 +64,8 @@ describe("a student's own completion", () => {
 })
 
 describe('the clearance list (P53)', () => {
-  it('lists every active student for the Dean, OSAS and the Secretary, with the current cycle by default', async () => {
-    for (const agent of [await login('QCU-FAC-PAULA-DELACRUZ'), await login('QCU-OSAS'), await secretarySession(app)]) {
+  it('lists every active student for the Dean and the Secretary, with the current cycle by default', async () => {
+    for (const agent of [await login('QCU-FAC-PAULA-DELACRUZ'), await secretarySession(app)]) {
       const data = await list(agent)
       expect(ids(data.students)).toEqual(students())
       expect(data.cycle.id).toBe('CYCLE-2026-1')
@@ -121,6 +121,6 @@ describe('the clearance list (P53)', () => {
   })
 
   it('is closed to students, faculty, Guidance and the administrator', async () => {
-    for (const id of ['QCU-STU-IT-A', 'QCU-PROF-IT', 'QCU-GUIDANCE', 'ACCS-ADMIN']) expect([id, (await (await login(id)).get('/api/pages/P53')).status]).toEqual([id, 403])
+    for (const id of ['QCU-STU-IT-A', 'QCU-PROF-IT', 'QCU-OSAS', 'ACCS-ADMIN']) expect([id, (await (await login(id)).get('/api/pages/P53')).status]).toEqual([id, 403])
   })
 })

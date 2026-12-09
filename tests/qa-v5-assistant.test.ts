@@ -9,7 +9,7 @@ import { seedPassword, setUpAuthStore } from './helpers.js'
 let app: ReturnType<typeof createApp>
 beforeEach(() => { app = createApp(createMemoryRepository(), { authStore: setUpAuthStore() }) })
 
-const accounts = ['QCU-STU-IT-A', 'QCU-PROF-IT', 'QCU-CHAIR-CS', 'QCU-OSAS', 'ACCS-ADMIN']
+const accounts = ['QCU-STU-IT-A', 'QCU-PROF-IT', 'QCU-CHAIR-CS', 'QCU-FAC-PAULA-DELACRUZ', 'ACCS-ADMIN']
 async function login(id: string) {
   const agent = request.agent(app)
   expect((await agent.post('/api/auth/sign-in').send({ emailOrId: id, password: seedPassword })).status).toBe(200)

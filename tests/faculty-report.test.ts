@@ -51,7 +51,7 @@ describe('a faculty member reports a student', () => {
     const filed = await file(await login('QCU-CHAIR-IT'))
     expect(filed.status, JSON.stringify(filed.body)).toBe(200)
     expect(reportOf(filed.body.record.id).stage).toBe('dean')
-    expect((await (await login('QCU-FAC-PAULA-DELACRUZ')).get(`/api/pages/P22?id=${filed.body.record.id}`)).body.data.record.allowedActions).toContain('transfer')
+    expect((await (await login('QCU-FAC-PAULA-DELACRUZ')).get(`/api/pages/P22?id=${filed.body.record.id}`)).body.data.record.allowedActions).toEqual(['respond', 'recordAction', 'convert', 'resolve'])
   })
 
   it('does not tell the student, who cannot see it anywhere', async () => {
@@ -91,15 +91,15 @@ describe('a faculty member reports a student', () => {
     expect((await (await login('QCU-PROF-OTHER')).get('/api/pages/P21')).body.data.filedReports).toEqual([])
   })
 
-  it('can lead to a strike: the Dean recommends one against the reported student', async () => {
+  it('can lead to a strike: the Dean records one against the reported student', async () => {
     const id = (await file(await login('QCU-PROF-IT'))).body.record.id as string
     await repo.transact((unit) => { unit.read().reports.find((r) => r.id === id)!.stage = 'dean' })
-    const recommended = await (await login('QCU-FAC-PAULA-DELACRUZ')).post('/api/pages/P22/actions').send({ action: 'recommendStrike', payload: { studentId: 'QCU-STU-IT-A', reportId: id, note: 'Confirmed with witnesses.' } })
+    const recommended = await (await login('QCU-FAC-PAULA-DELACRUZ')).post('/api/pages/P22/actions').send({ action: 'recordStrike', payload: { studentId: 'QCU-STU-IT-A', reportId: id, note: 'Confirmed with witnesses.' } })
     expect(recommended.status, JSON.stringify(recommended.body)).toBe(200)
   })
 
   it('is open to faculty only, uses the concern categories, and needs an active student', async () => {
-    for (const id of ['QCU-STU-IT-B', 'QCU-GUIDANCE', 'QCU-OSAS', 'ACCS-ADMIN']) expect([id, (await file(await login(id))).status]).toEqual([id, 403])
+    for (const id of ['QCU-STU-IT-B', 'QCU-OSAS', 'ACCS-ADMIN']) expect([id, (await file(await login(id))).status]).toEqual([id, 403])
     const professor = await login('QCU-PROF-IT')
     expect((await file(professor, { category: 'Coffee' })).status).toBe(400)
     expect((await file(professor, { subcategory: 'Grades' })).status).toBe(400)
@@ -111,7 +111,7 @@ describe('a faculty member reports a student', () => {
     expect(page.canReportStudent).toBe(true)
     expect(page.categoryOptions.map((c: { label: string }) => c.label)).toContain('Bullying')
     expect(page.reportableStudents.map((s: { id: string }) => s.id)).toEqual(expect.arrayContaining(['QCU-STU-IT-A', 'QCU-STU-RESTRICTED']))
-    expect((await (await login('QCU-GUIDANCE')).get('/api/pages/P21')).body.data.canReportStudent).toBeUndefined()
+    expect((await (await login('QCU-OSAS')).get('/api/pages/P21')).status).toBe(403)
   })
 
   it('lets the Dean report any CCS student and a Chair only their program\'s', async () => {
@@ -120,11 +120,14 @@ describe('a faculty member reports a student', () => {
     expect(await ids(dean)).toEqual(expect.arrayContaining(['QCU-STU-IT-A', 'QCU-STU-CS']))
     const filed = await file(dean, { studentId: 'QCU-STU-CS' })
     expect(filed.status).toBe(200)
-    // The Dean owns it and cannot act on it, so it goes to Guidance.
+    // The Dean owns it and cannot act on it, so it goes to the student's Program Chair, who cannot send it back up.
     const filedReport = reportOf(filed.body.record.id)
-    expect(filedReport.stage).toBe('guidance')
+    expect(filedReport.stage).toBe('chair')
     expect(filedReport.history[0].actorRole).toBe('dean')
-    expect((await (await login('QCU-GUIDANCE')).get(`/api/pages/P22?id=${filed.body.record.id}`)).body.data.record.allowedActions.length).toBeGreaterThan(0)
+    const csChair = await login('QCU-CHAIR-CS')
+    expect((await csChair.get(`/api/pages/P22?id=${filed.body.record.id}`)).body.data.record.allowedActions).toEqual(['respond', 'recordAction', 'convert', 'resolve'])
+    expect((await csChair.post('/api/pages/P22/actions').send({ action: 'caseAction', recordId: filed.body.record.id, reason: 'Needs the Dean', payload: { type: 'escalate', update: 'Up.' } })).status).toBe(409)
+    expect(reportOf(filed.body.record.id).stage).toBe('chair')
     const chair = await login('QCU-CHAIR-IT')
     const list = await ids(chair)
     expect(list).toContain('QCU-STU-IT-A')

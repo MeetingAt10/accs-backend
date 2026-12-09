@@ -13,7 +13,7 @@ import { consentWording } from './consent.js'
 import { route, rosterFor } from './escalation/engine.js'
 import { escalationConfig } from './escalation/lexicon.js'
 import { assign } from './escalation/similarity.js'
-import type { Attachment, Material, Space, Assignment, Consultation, Cycle, Database, Message, Moderation, PermissionOverride, Post, Report, Repository, Slot, Stage, Strike, Thread, UnitOfWork } from './store.js'
+import { caseFileStatus, stageOffices, type Attachment, type Material, type Space, type Assignment, type Consultation, type Cycle, type Database, type Message, type Moderation, type PermissionOverride, type Post, type Report, type Repository, type Slot, type Stage, type Strike, type Thread, type UnitOfWork } from './store.js'
 
 // Who a faculty member may report: own classes; a Chair also their program; the Dean the whole college.
 function canReportStudent(db: Database, user: User, student: User) { return student.active && hasRole(student, 'student') && (hasRole(user, 'dean') || hasRole(user, 'chair') && user.program === student.program || db.spaces.some(sp => sp.professorIds.includes(user.id) && sp.studentIds.includes(student.id))) }
@@ -42,8 +42,8 @@ const releaseMeetingSlots = (db: Database, reportId: string) => {
   for (const s of db.slots) if (s.state === 'unavailable' && s.reason === `Meeting for report ${reportId}`) { s.state = 'open'; delete s.reason }
 }
 const dateIssue = (path: string, message: string) => new z.ZodError([{ code: 'custom', path: [path], message, input: undefined }])
-const offices: Record<Stage,string> = { adviser:'Adviser',chair:'Program Chair',dean:'Dean',guidance:'Guidance Office',osas:'OSAS',executive:"President's Office" }
-const stageRoles: Record<Stage,string> = { adviser:'professor',chair:'chair',dean:'dean',guidance:'guidance',osas:'osas',executive:'president' }
+const offices: Record<Stage,string> = stageOffices
+const stageRoles: Record<Stage,string> = { adviser:'professor',chair:'chair',dean:'dean' }
 // A case's status is its step (decided 20 November 2026, replacing "Escalated to <office>" of 16 November): Submitted,
 // Read, Escalated, Resolved or Closed, the same five steps the student's progress shows. The office is given separately
 // (`office`), so a report at Submitted no longer reads "Escalated to Adviser". A case file shows as one by its type and
@@ -82,19 +82,20 @@ function weeklyTrend(opened: string[], resolved: string[]) {
 }
 function requirePermission(user: User, key: string) { if (!hasPermission(user,key)) throw deny() }
 const referredStatus = 'Referred to the CCS Secretary'
-/** The CCS Secretary dismisses a referred flag or sends it on to OSAS, which decides it (decided 19 November 2026). */
-const osasStatus = 'Sent to OSAS'
-/** Moderators see every item; the CCS Secretary sees items referred to them, and OSAS items sent to it, including ones they have decided. */
+/** The CCS Secretary dismisses a referred flag or sends it on to the Dean, who decides it (19 November 2026; the Dean took
+ * this over from OSAS on 8 December 2026). */
+const deanStatus = 'Sent to the Dean'
+/** Moderators see every item; the CCS Secretary sees items referred to them, and the Dean items sent to the Dean, including ones they have decided. */
 const canSeeModeration = (user: User, m: { history: { decision: string }[] }) =>
-  hasPermission(user,'moderation.review') || hasPermission(user,'moderation.referral') && m.history.some(entry => entry.decision === 'refer') || hasPermission(user,'moderation.osas') && m.history.some(entry => entry.decision === 'osas')
+  hasPermission(user,'moderation.review') || hasPermission(user,'moderation.referral') && m.history.some(entry => entry.decision === 'refer') || hasPermission(user,'moderation.dean') && m.history.some(entry => entry.decision === 'dean')
 // Flagged content is hidden until it is reviewed (#43, baseline chapter 10.4). While a post, comment or message has a
 // moderation item that is Pending (a user's flag or a word-filter match) or referred to the CCS Secretary, only its author
 // and the people reviewing it see it: moderators, and the Secretary once it is referred. "Keep" shows it again.
-const heldStatuses = ['Pending', referredStatus, osasStatus]
+const heldStatuses = ['Pending', referredStatus, deanStatus]
 /** The decisions this person may make on the item now, in the order the page offers them. */
 function moderationDecisions(user: User, m: Moderation) {
-  if (m.status === referredStatus) return hasPermission(user,'moderation.referral') ? ['dismiss', 'osas'] : []
-  if (m.status === osasStatus) return hasPermission(user,'moderation.osas') ? ['keep', 'remove', 'warn'] : []
+  if (m.status === referredStatus) return hasPermission(user,'moderation.referral') ? ['dismiss', 'dean'] : []
+  if (m.status === deanStatus) return hasPermission(user,'moderation.dean') ? ['keep', 'remove', 'warn'] : []
   if (m.status !== 'Pending' || !hasPermission(user,'moderation.review')) return []
   return ['keep', 'remove', 'warn', ...(m.source === 'User' ? ['refer'] : [])]
 }
@@ -106,7 +107,7 @@ function canSeeItem(db: Database, user: User, itemType: Moderation['itemType'], 
 function requireRole(user: User, ...roleNames: User['roles']) { if (!hasRole(user,...roleNames)) throw deny() }
 function find<T extends {id:string}>(items:T[], id:string|undefined):T { const item = items.find(entry=>entry.id===id); if (!item) throw unavailable(); return item }
 function pick<T extends {id:string}>(items:T[], id?:string):T|undefined { return id ? find(items,id) : items[0] }
-/** A report named by its report ID or, once Guidance opened one, its Case File number (CF-...). */
+/** A report named by its report ID or, once one is opened, its Case File number (CF-...). */
 const reportIdOf = (db:Database, id?:string) => id && db.reports.find(r => r.caseFileId === id && !db.reports.some(other => other.id === id))?.id || id
 function reasonOf(request:ActionRequest) { return z.string().trim().min(1,'A reason is required.').max(2000).parse(request.reason) }
 export function refreshRestrictions(db: Database, user: User): User { const date = now().slice(0,10); return { ...user, restrictions:[...new Set(db.restrictions.filter(r=>r.studentId===user.id&&r.active&&r.until>=date).flatMap(r=>r.features))] } }
@@ -218,9 +219,11 @@ function reportView(db:Database,report:Report,user:User,owner=false) {
   // A reader who is not the current handler sees the name only if the student shared it with the reader's own office.
   const viewerStage=current?report.stage:hasRole(user,'dean')?'dean':'chair'
   const showName=report.identity==='named'||!owner&&report.disclosedTo.includes(viewerStage)
-  return {progress:progressFor(report),id:report.id,caseFileId:report.caseFileId,type:report.caseFileId?'Case File':'Report',category:report.category,subcategory:report.subcategory,categoryDetail:report.categoryDetail,severity:report.severity,status:statusFor(report),stage:report.stage,office:offices[report.stage],program:report.program,narrative:report.narrative,identity:report.identity,alias:report.alias,reporter:showName?author(db,report.ownerId):{name:report.alias,roles:['student'],anonymous:true},createdAt:report.createdAt,updatedAt:report.updatedAt,sourcePostId:report.sourcePostId,location:report.location,occurredOn:report.occurredOn,ongoing:report.ongoing,disclosedTo:owner?report.disclosedTo:undefined,bypassed:owner?undefined:report.bypassed,consent:report.consent&&{readStatement:true,at:report.consent.at,version:report.consent.version,wording:report.consent.wording},allowChair:!earlierConsent(report)||report.allowChair===true,allowDean:!earlierConsent(report)||report.allowDean===true,confidential:report.confidential===true,readOnly:!owner&&!current,aboutAdvisor:report.aboutAdvisor===true,talk:report.talk,history:report.history.filter(h=>!owner||h.public).map(h=>owner?{id:h.id,at:h.at,action:h.action,update:h.update,stage:h.stage,office:offices[h.stage],state:h.stage===report.stage?'current':'done'}:{...h,actorId:h.actorId===report.ownerId&&!showName?undefined:h.actorId,actor:author(db,h.actorId,h.actorId===report.ownerId&&!showName,report.alias)}),messages:report.messages.map(m=>messageView(db,m,report,owner?report.stage:viewerStage)),notes:owner?undefined:report.notes.map(m=>messageView(db,m)),allowedActions:owner?[]:caseActions(user,report),routing:owner?undefined:report.routing,...(report.source==='faculty'?{source:'faculty',reportedStudent:report.reportedStudentId?person(find(db.users,report.reportedStudentId)):undefined}:{}),...(!owner&&hasRole(user,'dean','osas')?{strikes:db.strikes.filter(s=>s.reportId===report.id).map(s=>strikeView(db,s)),canRecommendStrike:current&&report.stage==='dean'&&hasPermission(user,'strike.recommend'),strikeCandidates:current&&report.stage==='dean'&&hasPermission(user,'strike.recommend')?strikeCandidates(db,report):[],canDecideStrike:current&&report.stage==='osas'&&hasPermission(user,'strike.record')}:{})}
+  return {progress:progressFor(report),id:report.id,caseFileId:report.caseFileId,type:report.caseFileId?'Case File':'Report',category:report.category,subcategory:report.subcategory,categoryDetail:report.categoryDetail,severity:report.severity,status:statusFor(report),stage:report.stage,office:offices[report.stage],program:report.program,narrative:report.narrative,identity:report.identity,alias:report.alias,reporter:showName?author(db,report.ownerId):{name:report.alias,roles:['student'],anonymous:true},createdAt:report.createdAt,updatedAt:report.updatedAt,sourcePostId:report.sourcePostId,location:report.location,occurredOn:report.occurredOn,ongoing:report.ongoing,disclosedTo:owner?report.disclosedTo:undefined,bypassed:owner?undefined:report.bypassed,consent:report.consent&&{readStatement:true,at:report.consent.at,version:report.consent.version,wording:report.consent.wording},allowChair:!earlierConsent(report)||report.allowChair===true,allowDean:!earlierConsent(report)||report.allowDean===true,confidential:report.confidential===true,readOnly:!owner&&!current,aboutAdvisor:report.aboutAdvisor===true,talk:report.talk,history:report.history.filter(h=>!owner||h.public).map(h=>owner?{id:h.id,at:h.at,action:h.action,update:h.update,stage:h.stage,office:offices[h.stage],state:h.stage===report.stage?'current':'done'}:{...h,actorId:h.actorId===report.ownerId&&!showName?undefined:h.actorId,actor:author(db,h.actorId,h.actorId===report.ownerId&&!showName,report.alias)}),messages:report.messages.map(m=>messageView(db,m,report,owner?report.stage:viewerStage)),notes:owner?undefined:report.notes.map(m=>messageView(db,m)),allowedActions:owner?[]:caseActions(user,report),routing:owner?undefined:report.routing,...(report.source==='faculty'?{source:'faculty',reportedStudent:report.reportedStudentId?person(find(db.users,report.reportedStudentId)):undefined}:{}),...(!owner&&report.deanInvolved?{deanInvolved:true}:{}),...(!owner&&hasRole(user,'dean')?{strikes:db.strikes.filter(s=>s.reportId===report.id).map(s=>strikeView(db,s)),canRecordStrike:current&&report.stage==='dean'&&hasPermission(user,'strike.record'),strikeCandidates:current&&report.stage==='dean'&&hasPermission(user,'strike.record')?strikeCandidates(db,report):[],canDecideStrike:current&&report.stage==='dean'&&hasPermission(user,'strike.record')}:{})}
 }
-function caseActions(user:User,r:Report) { if(!canActCase(user,r))return[]; if(r.status==='Closed')return[]; if(r.status==='Resolved')return['close'];if(r.stage==='guidance'&&!r.caseFileId)return['convert'];return ['respond','recordAction',...(['guidance','osas'].includes(r.stage)?['milestone']:[]),'resolve',...(r.stage==='adviser'||r.stage==='chair'?['escalate']:r.stage==='dean'||r.stage==='guidance'||r.stage==='osas'?['transfer']:r.stage==='executive'?['return']:[])] }
+function caseActions(user:User,r:Report) { if(!canActCase(user,r))return[]; if(r.status==='Closed')return[]; if(r.status==='Resolved')return['close'];/* The Program Chair opens the Case File, or the Dean when the case skipped the Chair (8 December 2026). */return ['respond','recordAction',...(!r.caseFileId&&r.stage!=='adviser'&&hasPermission(user,'case.convert')?['convert']:[]),...(r.caseFileId?['milestone']:[]),'resolve',...((r.stage==='adviser'||r.stage==='chair')&&!deanFiled(r)?['escalate']:[])] }
+/** A student report the Dean filed goes to the student's Program Chair and stays there: it is never escalated back to the Dean (8 December 2026). */
+const deanFiled = (r:Report) => r.source==='faculty'&&r.history[0]?.actorRole==='dean'
 /**
  * An appointment as people see it. Its time or a person on it can be gone (a time removed after the appointment was
  * declined, cancelled or completed): the appointment still shows, with the copied time, instead of failing the whole page
@@ -293,14 +296,13 @@ function byUrgency<T extends {status:string;severity?:string;updatedAt:string}>(
  * Which roles one account may hold (QA 17 November; decided 19 and 20 November 2026; QA v5, D1). Every account holds at
  * most two roles. A student may also be a CCS student organization representative and nothing else; an organization
  * account holds no faculty or office role. Faculty are professors, who may also be the Dean or a Program Chair, one of
- * the two. The CCS Secretary, OSAS, Guidance and the System Administrator hold their role alone. `current` is what the
+ * the two. The CCS Secretary, CCS Staff and the System Admin hold their role alone. `current` is what the
  * account holds now: a role change never turns a student into anyone else, or anyone else into a student, and a single
- * role the account already holds stays as it is (a Dean or Program Chair without Professor, CCS Staff, which is no
- * longer assigned). Only a student has a section, and a section is one letter, like A. Answers the problem in words, or
+ * role the account already holds stays as it is (a Dean or Program Chair without Professor). Only a student has a section, and a section is one letter, like A. Answers the problem in words, or
  * nothing when the roles are fine.
  */
-const roleSets: readonly (readonly string[])[] = [['student'], ['student', 'organization'], ['organization'], ['professor'], ['professor', 'dean'], ['professor', 'chair'], ['secretary'], ['osas'], ['guidance'], ['administrator']]
-const aloneRoles: readonly string[] = ['secretary', 'osas', 'guidance', 'administrator', 'staff']
+const roleSets: readonly (readonly string[])[] = [['student'], ['student', 'organization'], ['organization'], ['professor'], ['professor', 'dean'], ['professor', 'chair'], ['secretary'], ['staff'], ['administrator']]
+const aloneRoles: readonly string[] = ['secretary', 'administrator', 'staff']
 export function rolesProblem(roles: readonly string[], section?: string, current: readonly string[] = []) {
   const unique = new Set(roles)
   if (unique.size !== roles.length) return 'Choose each role once.'
@@ -311,7 +313,7 @@ export function rolesProblem(roles: readonly string[], section?: string, current
   if (!roleSets.some(same) && !(unique.size === 1 && same(current))) {
     const alone = roles.find(role => aloneRoles.includes(role))
     if (alone && unique.size > 1) return `${roleLabels[alone as keyof typeof roleLabels]} is a single-role account: it can't be combined with another role.`
-    return alone ? 'CCS Staff is no longer assigned.' : 'A Dean or Program Chair is also a Professor: choose Professor with one of them.'
+    return 'A Dean or Program Chair is also a Professor: choose Professor with one of them.'
   }
   if (current.length && current.includes('student') !== unique.has('student')) return current.includes('student') ? 'A student stays a student. They can also be a CCS student organization representative, and nothing else.' : "The Secretary creates student accounts: a role change can't make one."
   if (section && !unique.has('student')) return 'Only students have a section.'
@@ -410,12 +412,12 @@ function clusterViewFor(db:Database,user:User,c:Database['clusters'][number]) {
 function handlerIds(db:Database,r:Report) { return db.users.filter(u=>u.active&&canActCase(u,r)).map(u=>u.id) }
 /** Offices the case has moved past; they are told about every later step (#30). */
 function earlierHandlerIds(db:Database,r:Report) { return db.users.filter(u=>u.active&&isEarlierHandler(u,r)).map(u=>u.id) }
-const faq=[{id:'FAQ-1',question:'How do I book an appointment?',answer:'Open Appointments, pick one of your professors, choose what the appointment is for, and request an open time. The professor confirms or declines.',href:'/consultations',roles:['student']},{id:'FAQ-2',question:'What does anonymous reporting mean?',answer:'Your report stays linked to your verified account. Handlers see an alias until you choose to share your name with their office.',href:'/reports/new',roles:['student']},{id:'FAQ-3',question:'How are reports routed?',answer:'A report goes to the student\'s adviser first. If the report involves that adviser, it goes to the program chair instead. The program chair and the Dean can read every report in their scope, unless the adviser marks it confidential; then they see only its status. Each office decides the next step.',href:'/cases',roles:['professor','chair','dean','guidance','osas']},{id:'FAQ-4',question:'What can the assistant do?',answer:'It explains ACCS pages, your schedule, and the milestones on your own reports. It cannot decide cases or restrictions. Staff do that.',href:'/assistant',roles:roles as readonly string[]},{id:'FAQ-5',question:'Where do I find official contact details?',answer:'The directory lists faculty and staff offices and their QCU email addresses.',href:'/directory',roles:roles as readonly string[]},{id:'FAQ-6',question:'What still works when features are paused?',answer:'You can still read announcements and class information, use the assistant, and message your professors.',href:'/standing',roles:['student']},{id:'FAQ-7',question:'What does a moderation flag mean?',answer:'A flag asks a moderator to read the post in context. It does not mean anyone did something wrong, and it does not restrict anyone.',href:'/admin/moderation',roles:['administrator']},{id:'FAQ-8',question:'How are roles assigned?',answer:'The CCS Secretary creates student and faculty accounts and names the advisers and Program Chairs. The Dean activates the Secretary account. The Secretary and the System Administrator change roles. A student can also be a CCS student organization representative. Faculty are professors and can also be the Dean or a Program Chair, one of the two, and each program has one Program Chair. The CCS Secretary, OSAS, Guidance and the System Administrator hold that role only.',href:'/help',roles:['student','organization','professor','staff','chair','dean','administrator','guidance','osas','secretary']}]
-function notificationCategories(user:User){return ['announcement',...(hasRole(user,'student')?['class']:[]),...(hasPermission(user,'message.send')?['message']:[]),...(hasRole(user,'student','professor')?['consultation']:[]),...(hasRole(user,'student','professor','chair','dean','guidance','osas','president')?['report','case']:[]),...(hasPermission(user,'evaluation.fill')||hasPermission(user,'evaluation.configure')?['evaluation']:[]),...(hasRole(user,'administrator')||hasPermission(user,'moderation.referral')?['moderation']:[])]}
+const faq=[{id:'FAQ-1',question:'How do I book an appointment?',answer:'Open Appointments, pick one of your professors, choose what the appointment is for, and request an open time. The professor confirms or declines.',href:'/consultations',roles:['student']},{id:'FAQ-2',question:'What does anonymous reporting mean?',answer:'Your report stays linked to your verified account. Handlers see an alias until you choose to share your name with their office.',href:'/reports/new',roles:['student']},{id:'FAQ-3',question:'How are reports routed?',answer:'A report goes to the student\'s adviser first. If the report involves that adviser, it goes to the program chair instead. The program chair and the Dean can read every report in their scope, unless the adviser marks it confidential; then they see only its status. Each office decides the next step.',href:'/cases',roles:['professor','chair','dean']},{id:'FAQ-4',question:'What can the assistant do?',answer:'It explains ACCS pages, your schedule, and the milestones on your own reports. It cannot decide cases or restrictions. Staff do that.',href:'/assistant',roles:roles as readonly string[]},{id:'FAQ-5',question:'Where do I find official contact details?',answer:'The directory lists faculty and staff offices and their QCU email addresses.',href:'/directory',roles:roles as readonly string[]},{id:'FAQ-6',question:'What still works when features are paused?',answer:'You can still read announcements and class information, use the assistant, and message your professors.',href:'/standing',roles:['student']},{id:'FAQ-7',question:'What does a moderation flag mean?',answer:'A flag asks a moderator to read the post in context. It does not mean anyone did something wrong, and it does not restrict anyone.',href:'/admin/moderation',roles:['administrator']},{id:'FAQ-8',question:'How are roles assigned?',answer:'The CCS Secretary creates student and faculty accounts and names the advisers and Program Chairs. The Dean activates the Secretary account. The Secretary and the System Administrator change roles. A student can also be a CCS student organization representative. Faculty are professors and can also be the Dean or a Program Chair, one of the two, and each program has one Program Chair. The CCS Secretary, CCS Staff and the System Admin hold that role only.',href:'/help',roles:['student','organization','professor','staff','chair','dean','administrator','secretary']}]
+function notificationCategories(user:User){return ['announcement',...(hasRole(user,'student')?['class']:[]),...(hasPermission(user,'message.send')?['message']:[]),...(hasRole(user,'student','professor')?['consultation']:[]),...(hasRole(user,'student','professor','chair','dean')?['report','case']:[]),...(hasPermission(user,'evaluation.fill')||hasPermission(user,'evaluation.configure')?['evaluation']:[]),...(hasRole(user,'administrator')||hasPermission(user,'moderation.referral')?['moderation']:[])]}
 function filteredFaq(user:User){return faq.filter(entry=>entry.roles.some(role=>user.roles.includes(role as User['roles'][number])))}
-// Three unsettled strikes hold a student's clearance until OSAS records the settlement (#34). Settled strikes stay on the
-// record and do not count again; strikes recorded after a settlement start a new count. A strike counts once OSAS confirms
-// the Dean's recommendation; a stored strike without a status was recorded by OSAS before that rule and counts.
+// Three unsettled strikes hold a student's clearance until the Dean records the settlement (#34). Settled strikes stay on
+// the record and do not count again; strikes recorded after a settlement start a new count. A strike the Dean records counts
+// at once; a stored recommendation counts once the Dean confirms it; a stored strike without a status counts.
 export const strikeLimit = 3
 const confirmed = (s:Strike) => (s.status ?? 'confirmed') === 'confirmed'
 function clearanceOf(db:Database,studentId:string) {
@@ -429,14 +431,14 @@ function strikeViews(db:Database,studentId:string) {
   const settled = new Set(db.strikeSettlements.filter(s=>s.studentId===studentId).flatMap(s=>s.strikeIds))
   return db.strikes.filter(s=>s.studentId===studentId).map(s=>strikeView(db,s,settled))
 }
-/** The students a concern names that the Dean may recommend a strike against: never the student who filed it. */
+/** The students a concern names that the Dean may record a strike against: never the student who filed it. */
 function strikeCandidates(db:Database,report:Report) {
   return report.involvedUserIds.filter(id=>id!==report.ownerId).map(id=>db.users.find(u=>u.id===id)).filter((u):u is User=>!!u&&hasRole(u,'student')).map(person)
 }
 function strikeView(db:Database,s:Strike,settled=new Set<string>()) {
   const r=db.reports.find(item=>item.id===s.reportId)
   const status=s.status??'confirmed'
-  return {id:s.id,kind:s.kind,status,note:s.note,at:s.at,caseReference:r?.caseFileId??s.reportId,student:person(find(db.users,s.studentId)),settled:settled.has(s.id),recommendedBy:s.status?author(db,s.actorId):undefined,recordedBy:author(db,s.status?s.decidedBy??s.actorId:s.actorId),decidedAt:s.decidedAt,decisionNote:s.decisionNote}
+  return {id:s.id,kind:s.kind,status,note:s.note,at:s.at,caseReference:r?.caseFileId??s.reportId,student:person(find(db.users,s.studentId)),settled:settled.has(s.id),/* A recommendation decided by someone else; a strike the Dean recorded directly has no separate recommender. */recommendedBy:s.status&&s.decidedBy!==s.actorId?author(db,s.actorId):undefined,recordedBy:author(db,s.status?s.decidedBy??s.actorId:s.actorId),decidedAt:s.decidedAt,decisionNote:s.decisionNote}
 }
 function restrictionViews(db:Database,user:User,studentId?:string) {
   const today = now().slice(0, 10)
@@ -488,7 +490,7 @@ export function studentReferences(student: Pick<User,'id'|'studentId'>) {
 }
 function safeAudit(db:Database,entries:Database['audit']) {return [...entries].reverse().sort((a,b)=>b.at.localeCompare(a.at)).map(entry=>{const confidentialStudent=studentActions.includes(entry.action);return {...entry,actorId:confidentialStudent?undefined:entry.actorId,reason:['cases','reports','records'].includes(entry.module)?undefined:entry.reason,actor:confidentialStudent?{name:'Verified student',roles:['student']}:author(db,entry.actorId)}})}
 function defaultSettings(user: User) {
-  const compactRoles: User['roles'] = ['administrator', 'chair', 'dean', 'guidance', 'osas', 'president']
+  const compactRoles: User['roles'] = ['administrator', 'chair', 'dean']
   return {
     theme: 'system',
     density: hasRole(user, ...compactRoles) ? 'compact' : 'comfortable',
@@ -1036,11 +1038,11 @@ function readPage(repo:UnitOfWork,user:User,pageId:string,query:PageQuery={},int
         students:rows.filter(r=>(!statuses.length||r.evaluation&&statuses.includes(r.evaluation.status))&&(!query.clearance||r.clearance.status===query.clearance)),
         clearanceSummary:{clear:rows.filter(r=>r.clearance.status==='clear').length,onHold:rows.filter(r=>r.clearance.status==='on_hold').length},
         summary:cycle?Object.fromEntries((['submitted','pending','missing','none'] as const).map(s=>[s,rows.filter(r=>r.evaluation?.status===s).length])):undefined,
-        filters:{programs:[...new Set(clearanceStudents(db,user).map(u=>u.program).filter(Boolean))].sort(),sections:[...new Set(clearanceStudents(db,user).map(u=>u.section).filter(Boolean))].sort(),scope:hasRole(user,'secretary','dean','osas')?'College of Computer Studies':`${user.program} program`}})
+        filters:{programs:[...new Set(clearanceStudents(db,user).map(u=>u.program).filter(Boolean))].sort(),sections:[...new Set(clearanceStudents(db,user).map(u=>u.section).filter(Boolean))].sort(),scope:hasRole(user,'secretary','dean')?'College of Computer Studies':`${user.program} program`}})
       break
     }
     case'P33':data.students=db.users.filter(u=>canStudentRecord(db,user,u)&&match(`${u.name} ${u.studentId}`)).map(u=>({...person(refreshRestrictions(db,u)),...irregularOf(u)}));break
-    case'P34':{if(!query.purpose){data.purposeRequired=true;break}const students=db.users.filter(u=>canStudentRecord(db,user,u));const s=pick(students,query.id);if(s){const entry=audit(repo,user,'Record opened','records',s.studentId??s.id,query.purpose,query.note||undefined);data.record={...person(refreshRestrictions(db,s)),...irregularOf(s),offenses:db.offenses.filter(o=>o.studentId===s.id),restrictions:restrictionViews(db,user,s.id),goodMoral:hasPermission(user,'goodmoral.review')?db.goodMoral.find(g=>g.studentId===s.id):undefined,strikes:strikeViews(db,s.id),strikeSettlements:db.strikeSettlements.filter(x=>x.studentId===s.id).map(x=>({id:x.id,kind:x.kind,reference:x.reference,note:x.note,at:x.at,strikeCount:x.strikeIds.length,settledBy:author(db,x.actorId)})),clearance:clearanceView(db,s.id),clearanceStatus:clearanceStatus(db,s.id,true),canRecordStrikes:hasPermission(user,'strike.record'),canRecommendStrikes:hasPermission(user,'strike.recommend'),openedAt:entry.at,accessHistory:hasRole(user,'dean')?safeAudit(db,db.audit.filter(a=>a.action==='Record opened'&&studentReferences(s).includes(a.reference))):undefined}}break}
+    case'P34':{if(!query.purpose){data.purposeRequired=true;break}const students=db.users.filter(u=>canStudentRecord(db,user,u));const s=pick(students,query.id);if(s){const entry=audit(repo,user,'Record opened','records',s.studentId??s.id,query.purpose,query.note||undefined);data.record={...person(refreshRestrictions(db,s)),...irregularOf(s),offenses:db.offenses.filter(o=>o.studentId===s.id),restrictions:restrictionViews(db,user,s.id),goodMoral:hasPermission(user,'goodmoral.review')?db.goodMoral.find(g=>g.studentId===s.id):undefined,strikes:strikeViews(db,s.id),strikeSettlements:db.strikeSettlements.filter(x=>x.studentId===s.id).map(x=>({id:x.id,kind:x.kind,reference:x.reference,note:x.note,at:x.at,strikeCount:x.strikeIds.length,settledBy:author(db,x.actorId)})),clearance:clearanceView(db,s.id),clearanceStatus:clearanceStatus(db,s.id,true),canRecordStrikes:hasPermission(user,'strike.record'),openedAt:entry.at,accessHistory:hasRole(user,'dean')?safeAudit(db,db.audit.filter(a=>a.action==='Record opened'&&studentReferences(s).includes(a.reference))):undefined}}break}
     case'P35':{const students=db.users.filter(u=>hasRole(u,'student')&&(hasRole(user,'administrator')||canStudentRecord(db,user,u)));data.students=students.map(u=>person(refreshRestrictions(db,u)));data.restrictions=restrictionViews(db,user);data.referrals=db.referrals.filter(r=>hasRole(user,'administrator')||r.actorId===user.id).map(r=>({...r,student:person(find(db.users,r.studentId)),actor:author(db,r.actorId)}));data.canApply=hasRole(user,'administrator');break}
     case 'P36': {
       const activeRestrictions = restrictionViews(db, user, user.id).filter(restriction => restriction.active)
@@ -1079,8 +1081,9 @@ function readPage(repo:UnitOfWork,user:User,pageId:string,query:PageQuery={},int
       data.permissionProposals=Object.fromEntries(overrides.flatMap(({key,override})=>override.proposal?[[key,override.proposal.allowed]]:[]))
       const nameOf=(id:string)=>db.users.find(u=>u.id===id)?.name??'Earlier request'
       data.permissionRequests=overrides.flatMap(({key,override})=>{
-        if(!override.proposal)return []
         const role=key.slice(0,key.indexOf(':')),permission=key.slice(key.indexOf(':')+1)
+        // A request for a role removed on 8 December 2026 (Guidance, OSAS, President's Office) has nothing left to decide.
+        if(!override.proposal||!(roles as readonly string[]).includes(role))return []
         return [{key,role,permission,allowed:override.proposal.allowed,proposedBy:nameOf(override.proposal.by),proposedAt:override.proposal.at,reason:override.proposal.reason,
           canDecide:hasPermission(user,'permission.review')&&override.proposal.by!==user.id}]
       })
@@ -1128,11 +1131,11 @@ function clearanceStatus(db:Database,studentId:string,showCounts:boolean) {
   const cycle=evaluationCycles(db)[0]
   if(cycle&&evaluationCompletion(db,studentId,cycle).status==='missing')reasons.push({kind:'evaluation',message:`Evaluations not finished for ${cycle.title}`,cycleId:cycle.id})
   const strikes=clearanceOf(db,studentId)
-  if(strikes.onHold)reasons.push({kind:'strikes',message:'Strikes not settled with OSAS',...(showCounts?{unsettledStrikes:strikes.unsettledStrikes}:{})})
+  if(strikes.onHold)reasons.push({kind:'strikes',message:'Strikes not settled with the Dean',...(showCounts?{unsettledStrikes:strikes.unsettledStrikes}:{})})
   return {status:reasons.length?'on_hold' as const:'clear' as const,label:reasons.length?'On hold':'Clear',reasons}
 }
 /** The students whose clearance this person may see: the whole college, or the Program Chair's own program. */
-function clearanceStudents(db:Database,user:User) { return db.users.filter(u=>hasRole(u,'student')&&u.active&&(hasRole(user,'secretary','dean','osas')||hasRole(user,'chair')&&u.program===user.program)) }
+function clearanceStudents(db:Database,user:User) { return db.users.filter(u=>hasRole(u,'student')&&u.active&&(hasRole(user,'secretary','dean')||hasRole(user,'chair')&&u.program===user.program)) }
 function ensureCycleAssignments(repo:UnitOfWork,cycle:Cycle){
   const db=repo.read()
   const add=(evaluatorId:string,facultyId:string,relation:string,subject:string)=>{if(!db.assignments.some(a=>a.cycleId===cycle.id&&a.evaluatorId===evaluatorId&&a.facultyId===facultyId&&a.relation===relation))db.assignments.push({id:repo.nextId('EVAL'),evaluatorId,facultyId,cycleId:cycle.id,relation,subject})}
@@ -1202,7 +1205,7 @@ const actionPages: Record<string, string[]> = {
   saveFollowUp: ['P29'],
   openRecord: ['P34'],
   reviewGoodMoral: ['P34'],
-  recommendStrike: ['P22', 'P34'],
+  recordStrike: ['P22', 'P34'],
   decideStrike: ['P22', 'P34'],
   settleStrikes: ['P34'],
   applyRestriction: ['P35'],
@@ -1334,9 +1337,10 @@ function runAction(repo:UnitOfWork,user:User,pageId:string,request:ActionRequest
       if (!student || !canReportStudent(db, user, student)) throw unavailable()
       if (student.id === user.id) throw conflict('You cannot report yourself.')
       // The student's Program Chair receives it; a Chair reporting a student of their own program sends it to the Dean.
-      // The Dean cannot act on a case they own, so a Dean's own report goes to Guidance.
+      // The Dean cannot act on a case they own, so a Dean's own report goes to the student's Program Chair and cannot be
+      // escalated back to the Dean (8 December 2026).
       const byDean = hasRole(user, 'dean')
-      const stage: Stage = byDean ? 'guidance' : hasRole(user, 'chair') && user.program === student.program ? 'dean' : 'chair'
+      const stage: Stage = byDean ? 'chair' : hasRole(user, 'chair') && user.program === student.program ? 'dean' : 'chair'
       const at = now()
       const r: Report = {
         id: repo.nextId('RPT'),
@@ -1414,6 +1418,7 @@ function runAction(repo:UnitOfWork,user:User,pageId:string,request:ActionRequest
         alias: `Reporter A-${repo.nextId('ALIAS').slice(-4)}`,
         disclosedTo: [],
         involvedUserIds: decision.involvedUserIds,
+        ...(decision.deanInvolved ? { deanInvolved: true } : {}),
         bypassed,
         // "About the adviser" keeps the adviser out of every later step; a concern sent up for another reason does not set it.
         aboutAdvisor: decision.aboutAdvisor,
@@ -1429,17 +1434,17 @@ function runAction(repo:UnitOfWork,user:User,pageId:string,request:ActionRequest
         notes: [],
         messages: [],
       }
-      // A critical concern is never refused because Guidance has no one to receive it. The normal rules pick the stage again, but never the
+      // A critical concern is never refused because no Dean can receive it. The normal rules pick the stage again, but never the
       // adviser: the Program Chair is the lowest it falls back to. aboutAdvisor and involvedUserIds do not depend on the switch, so they stay as set.
-      if (stage === 'guidance' && !handlerIds(db, r).length) {
-        const fallback = route(p.narrative, roster, p, chairIds, { ...escalationConfig, criticalToGuidance: false })
+      if (decision.trace.rule === 'critical' && !handlerIds(db, r).length) {
+        const fallback = route(p.narrative, roster, p, chairIds, { ...escalationConfig, criticalToDean: false })
         r.stage = fallback.stage === 'adviser' ? 'chair' : fallback.stage
         r.bypassed = true
-        r.routing = { ...fallback.trace, rule: 'critical-no-guidance' }
-        Object.assign(r.history[0]!, { stage: r.stage, reason: `No Guidance officer can receive this yet. Sent to the ${offices[r.stage]}.` })
+        r.routing = { ...fallback.trace, rule: 'critical-no-dean' }
+        Object.assign(r.history[0]!, { stage: r.stage, reason: `No Dean can receive this yet. Sent to the ${offices[r.stage]}.` })
       }
       // Nothing is stored or sent when no one can receive it.
-      if (!handlerIds(db, r).length) throw conflict(r.stage === 'dean' ? 'Your concern goes to the Dean, and no Dean can receive it yet. Ask the CCS office, then try again.' : r.stage === 'guidance' ? 'Your concern goes to the Guidance Office, and no Guidance officer can receive it yet. Ask the CCS office, then try again.' : r.bypassed ? 'Your concern goes to your Program Chair, and your program does not have a Program Chair who can receive it yet. Ask the CCS office to set one, then try again.' : 'Your adviser cannot receive concerns right now. Ask the CCS office to check your adviser, then try again.')
+      if (!handlerIds(db, r).length) throw conflict(r.stage === 'dean' ? 'Your concern goes to the Dean, and no Dean can receive it yet. Ask the CCS office, then try again.' : r.bypassed ? 'Your concern goes to your Program Chair, and your program does not have a Program Chair who can receive it yet. Ask the CCS office to set one, then try again.' : 'Your adviser cannot receive concerns right now. Ask the CCS office to check your adviser, then try again.')
       db.reports.push(r)
       groupSimilar(repo, db, r)
       delete db.drafts[user.id]
@@ -1559,7 +1564,7 @@ function runAction(repo:UnitOfWork,user:User,pageId:string,request:ActionRequest
       break
     }
     case'discloseIdentity':{const p=actionPayloads.discloseIdentity.parse(request.payload);const r=getOwnReport();if(p.office&&p.office!==r.stage&&p.office!==offices[r.stage])throw deny();if(!r.disclosedTo.includes(r.stage)){r.disclosedTo.push(r.stage);audit(repo,user,'Identity disclosed','reports',r.id);for(const handlerId of handlerIds(db,r))notify(repo,handlerId,'report','P22',r.id)}record=reportView(db,r,user,true);message=`Your name is shared with ${offices[r.stage]}.`;break}
-    case'caseAction':{const p=actionPayloads.caseAction.parse(request.payload);const reason=reasonOf(request);const r=getCase();if(!caseActions(user,r).includes(p.type))throw conflict('That action is not available at this stage.');const previous=r.stage;let action=p.type as string;if(p.type==='convert'){requirePermission(user,'case.convert');r.caseFileId=repo.nextId('CF');r.status='Case File at Guidance';action='Case File opened'}else if(p.type==='resolve'){r.status='Resolved';action='Resolved'}else if(p.type==='close'){r.status='Closed';action='Closed'}else if(['escalate','transfer','return'].includes(p.type)){/* Fixed order: Dean to Guidance, Guidance to OSAS, OSAS to the President's Office (restored 2026-11-24, per the paper); the President's Office can return a case to OSAS. */const next:Partial<Record<Stage,Stage>>=p.type==='return'?{executive:'osas'}:{adviser:'chair',chair:'dean',dean:'guidance',guidance:'osas',osas:'executive'};let nextStage=next[r.stage]!;if(p.nextStage&&p.nextStage!==nextStage)throw conflict('This office cannot make that transfer.');/* An office where everyone is involved in the report cannot take it, so it is passed over, as when the report was filed. */while(next[nextStage]&&!db.users.some(u=>u.active&&canActCase(u,{...r,stage:nextStage})))nextStage=next[nextStage]!;if(!db.users.some(u=>u.active&&canActCase(u,{...r,stage:nextStage})))throw conflict('No office can take this report right now. Ask the CCS office for help.');if(r.stage==='guidance'&&!r.caseFileId)throw conflict('Open a Case File before transferring.');if(r.confidential)throw conflict('This concern is confidential. Remove the confidential mark before escalating it.');r.stage=nextStage;r.status=`Escalated to ${offices[nextStage]}`;action='Transferred'}else if(p.type==='respond'){addMessage(r.messages,p.update);action='Response sent'}else if(p.type==='milestone')action='Milestone added';else action='Action recorded';if(['escalate','transfer','resolve','close'].includes(p.type))releaseMeetingSlots(db,r.id);r.updatedAt=now();r.history.push({id:repo.nextId('HISTORY'),at:r.updatedAt,actorId:user.id,actorRole:stageRoles[previous],action,reason,update:p.update,public:true,stage:r.stage});audit(repo,user,'Case transition','cases',r.caseFileId??r.id);notify(repo,r.ownerId,'case',ownerPage(r),r.id);for(const handlerId of handlerIds(db,r))notify(repo,handlerId,'case','P22',r.id);for(const earlierId of earlierHandlerIds(db,r))if(earlierId!==user.id)notify(repo,earlierId,'case','P22',r.id);record=reportView(db,r,user, false);message=`${action}.`;break}
+    case'caseAction':{const p=actionPayloads.caseAction.parse(request.payload);const reason=reasonOf(request);const r=getCase();if(!caseActions(user,r).includes(p.type))throw conflict('That action is not available at this stage.');const previous=r.stage;let action=p.type as string;if(p.type==='convert'){requirePermission(user,'case.convert');r.caseFileId=repo.nextId('CF');r.status=caseFileStatus(r.stage);action='Case File opened'}else if(p.type==='resolve'){r.status='Resolved';action='Resolved'}else if(p.type==='close'){r.status='Closed';action='Closed'}else if(p.type==='escalate'){/* Adviser, Program Chair, Dean (8 December 2026); the Dean is the last office. */const next:Partial<Record<Stage,Stage>>={adviser:'chair',chair:'dean'};let nextStage=next[r.stage]!;if(p.nextStage&&p.nextStage!==nextStage)throw conflict('This office cannot make that transfer.');/* An office where everyone is involved in the report cannot take it, so it is passed over, as when the report was filed. */while(next[nextStage]&&!db.users.some(u=>u.active&&canActCase(u,{...r,stage:nextStage})))nextStage=next[nextStage]!;/* No office is above the Dean: a Dean the concern may be about receives it, and the case is flagged (8 December 2026). */if(nextStage==='dean'&&!db.users.some(u=>u.active&&canActCase(u,{...r,stage:nextStage}))){const deanIds=db.users.filter(u=>hasRole(u,'dean')&&r.involvedUserIds.includes(u.id)).map(u=>u.id);const without={...r,stage:nextStage,involvedUserIds:r.involvedUserIds.filter(x=>!deanIds.includes(x))};if(db.users.some(u=>u.active&&canActCase(u,without))){r.involvedUserIds=without.involvedUserIds;r.deanInvolved=true}}if(!db.users.some(u=>u.active&&canActCase(u,{...r,stage:nextStage})))throw conflict('No office can take this report right now. Ask the CCS office for help.');if(r.confidential)throw conflict('This concern is confidential. Remove the confidential mark before escalating it.');r.stage=nextStage;r.status=`Escalated to ${offices[nextStage]}`;action='Transferred'}else if(p.type==='respond'){addMessage(r.messages,p.update);action='Response sent'}else if(p.type==='milestone')action='Milestone added';else action='Action recorded';if(['escalate','resolve','close'].includes(p.type))releaseMeetingSlots(db,r.id);r.updatedAt=now();r.history.push({id:repo.nextId('HISTORY'),at:r.updatedAt,actorId:user.id,actorRole:stageRoles[previous],action,reason,update:p.update,public:true,stage:r.stage});audit(repo,user,'Case transition','cases',r.caseFileId??r.id);notify(repo,r.ownerId,'case',ownerPage(r),r.id);for(const handlerId of handlerIds(db,r))notify(repo,handlerId,'case','P22',r.id);for(const earlierId of earlierHandlerIds(db,r))if(earlierId!==user.id)notify(repo,earlierId,'case','P22',r.id);record=reportView(db,r,user, false);message=`${action}.`;break}
     case'addNote':{const p=actionPayloads.addNote.parse(request.payload);const r=getCase();const m=addMessage(r.notes,p.body);audit(repo,user,'Internal note recorded','cases',r.caseFileId??r.id);record=messageView(db,m);message='Internal note saved.';break}
     case'reviewCluster':{requirePermission(user,'cluster.review');const p=actionPayloads.reviewCluster.parse(request.payload);const reason=reasonOf(request);const c=find(db.clusters,id);if(c.program!==user.program)throw unavailable();c.status=p.decision==='confirmed'?'Confirmed':'Dismissed';c.history.push({at:now(),actorId:user.id,decision:c.status,reason});audit(repo,user,'Similarity group reviewed','cases',c.id);record=clusterViewFor(db,user,c);message='Group review recorded.';break}
     case'createConsultation':{requirePermission(user,'consultation.request');const p=actionPayloads.createConsultation.parse(request.payload);const appointmentIssue=appointmentProblem(p);if(appointmentIssue)throw new z.ZodError([{code:'custom',path:[appointmentIssue.path],message:appointmentIssue.message,input:undefined}]);const slot=find(db.slots,p.slotId);const faculty=find(db.users,slot.facultyId);if(!canReach(db,user,faculty))throw unavailable();const c=reserveSlot(repo,user.id,slot,p);record=consultationView(db,c,user);message='Request sent.';break}
@@ -1801,33 +1806,39 @@ function runAction(repo:UnitOfWork,user:User,pageId:string,request:ActionRequest
     case'saveFollowUp':{requireRole(user,'chair','dean');const p=actionPayloads.saveFollowUp.parse(request.payload);const faculty=find(db.users,id);if(!canFacultyResult(user,faculty))throw unavailable();db.followUps.push({id:repo.nextId('FOLLOWUP'),facultyId:faculty.id,actorId:user.id,note:p.note,at:now()});audit(repo,user,'Evaluation follow-up recorded','evaluations',faculty.id);message='Follow-up note saved.';break}
     case'openRecord':{const p=actionPayloads.openRecord.parse(request.payload);record=readPage(repo,user,'P34',{id,...p}).data.record;message='Record opened and logged.';break}
     case'reviewGoodMoral':{requirePermission(user,'goodmoral.review');const p=actionPayloads.reviewGoodMoral.parse(request.payload);const student=find(db.users,id);if(!canStudentRecord(db,user,student))throw unavailable();const review={studentId:student.id,...p,actorId:user.id,at:now()};db.goodMoral=db.goodMoral.filter(g=>g.studentId!==student.id);db.goodMoral.push(review);audit(repo,user,'Good Moral prerequisite reviewed','records',student.studentId??student.id);record=review;message='Review saved.';break}
-    case 'recommendStrike': {
-      requirePermission(user, 'strike.recommend')
-      const p = actionPayloads.recommendStrike.parse(request.payload)
-      // The Dean recommends while the case is with the Dean, against a student the concern names, never the reporter.
+    case 'recordStrike': {
+      requirePermission(user, 'strike.record')
+      const p = actionPayloads.recordStrike.parse(request.payload)
+      // The Dean records it while the case is with the Dean, against a student the concern names, never the reporter. It
+      // counts at once (8 December 2026).
       const r = find(db.reports, p.reportId)
       if (!canActCase(user, r) || r.stage !== 'dean') throw unavailable()
       const student = find(db.users, p.studentId)
       if (!hasRole(student, 'student')) throw unavailable()
       if (r.ownerId === student.id) throw conflict('A strike is recorded against the reported student, not the student who filed the concern.')
-      if (!r.involvedUserIds.includes(student.id)) throw conflict('Recommend a strike only against a student named in the concern.')
+      if (!r.involvedUserIds.includes(student.id)) throw conflict('Record a strike only against a student named in the concern.')
       if (db.strikes.some(s => s.reportId === r.id && s.studentId === student.id && s.status !== 'rejected')) throw conflict('This case already has a strike for this student.')
-      const s: Strike = { id: repo.nextId('STRIKE'), studentId: student.id, reportId: r.id, kind: 'report', note: p.note, actorId: user.id, at: now(), status: 'recommended' }
+      const wasOnHold = clearanceOf(db, student.id).onHold
+      const at = now()
+      const s: Strike = { id: repo.nextId('STRIKE'), studentId: student.id, reportId: r.id, kind: 'report', note: p.note, actorId: user.id, at, status: 'confirmed', decidedBy: user.id, decidedAt: at }
       db.strikes.push(s)
-      // Written with the report, so two recommendations at once conflict on it and the second runs again and is refused.
+      // Written with the report, so two strikes at once conflict on it and the second runs again and is refused.
       r.updatedAt = s.at
-      audit(repo, user, 'Strike recommended', 'records', student.studentId ?? student.id)
-      record = strikeView(db, s)
-      message = 'Strike recommended. OSAS confirms it when the case reaches them.'
+      audit(repo, user, 'Strike recorded', 'records', student.studentId ?? student.id)
+      const clearance = clearanceView(db, student.id)
+      const placed = clearance.onHold && !wasOnHold
+      if (placed) audit(repo, user, 'Clearance hold placed', 'records', student.studentId ?? student.id)
+      record = { strike: strikeView(db, s), strikes: strikeViews(db, student.id), clearance }
+      message = placed ? 'Strike recorded. The student’s clearance is now on hold.' : 'Strike recorded.'
       break
     }
     case 'decideStrike': {
       requirePermission(user, 'strike.record')
       const p = actionPayloads.decideStrike.parse(request.payload)
       const s = find(db.strikes, p.strikeId)
-      // OSAS decides on the case it is handling.
+      // The Dean decides a recommendation stored before 8 December 2026, on the case the Dean is handling.
       const r = find(db.reports, s.reportId)
-      if (!canActCase(user, r) || r.stage !== 'osas') throw unavailable()
+      if (!canActCase(user, r) || r.stage !== 'dean') throw unavailable()
       if (s.status !== 'recommended') throw conflict('This strike has already been decided.')
       if (p.decision === 'reject' && !p.note) throw new ApiError(400, 'Give a reason for rejecting the strike.', 'VALIDATION_ERROR')
       const student = find(db.users, s.studentId)
@@ -1856,10 +1867,10 @@ function runAction(repo:UnitOfWork,user:User,pageId:string,request:ActionRequest
     }
     case'applyRestriction':{requireRole(user,'administrator');const p=actionPayloads.applyRestriction.parse(request.payload);reasonOf(request);const student=find(db.users,p.studentId);if(!hasRole(student,'student'))throw unavailable();if(p.until<=campusNow().date)throw new ApiError(400,'Choose tomorrow or a later end date.','VALIDATION_ERROR');const {notifyStudent,...fields}=p;const r={id:repo.nextId('RST'),...fields,starts:now(),actorId:user.id,active:true};db.restrictions.push(r);closeReferrals(db,student.id,user,'restriction changed');audit(repo,user,'Restriction applied','restrictions',r.id);if(notifyStudent)notify(repo,student.id,'restriction','P36',undefined,{body:`Paused until ${p.until}: ${featureWords(p.features)}. Reason: ${p.basis}`});record=r;message='Selected features paused.';break}
     case'liftRestriction':{requireRole(user,'administrator');actionPayloads.liftRestriction.parse(request.payload);reasonOf(request);const r=find(db.restrictions,id);if(!r.active||r.until<now().slice(0,10))throw conflict('This restriction has already ended.');r.active=false;closeReferrals(db,r.studentId,user,'restriction lifted');audit(repo,user,'Restriction lifted','restrictions',r.id);notify(repo,r.studentId,'restriction','P36',undefined,{body:`Available again: ${featureWords(r.features)}.`});record=r;message='Restriction lifted.';break}
-    // The administrator extends or shortens an active restriction, as OSAS and Guidance may ask (QA 17 November: only Lift was possible).
+    // The administrator extends or shortens an active restriction, as the Dean may ask (QA 17 November: only Lift was possible).
     case'changeRestrictionEnd':{requireRole(user,'administrator');const p=actionPayloads.changeRestrictionEnd.parse(request.payload);reasonOf(request);const r=find(db.restrictions,id);if(!r.active||r.until<campusNow().date)throw conflict('This restriction has already ended.');if(p.until<=campusNow().date)throw new ApiError(400,'Choose tomorrow or a later end date.','VALIDATION_ERROR');if(p.until===r.until)throw new ApiError(400,'Choose a different end date.','VALIDATION_ERROR');const longer=p.until>r.until;r.until=p.until;closeReferrals(db,r.studentId,user,longer?'restriction extended':'restriction shortened');audit(repo,user,longer?'Restriction extended':'Restriction shortened','restrictions',r.id);notify(repo,r.studentId,'restriction','P36',undefined,{body:`Now paused until ${p.until}: ${featureWords(r.features)}.`});record=r;message=longer?'Restriction extended.':'Restriction shortened.';break}
     case'declineReferral':{requireRole(user,'administrator');actionPayloads.declineReferral.parse(request.payload);const reason=reasonOf(request);const referral=find(db.referrals,id);if(referral.status!=='Awaiting administrator review')throw conflict('This request was already handled.');Object.assign(referral,{status:'Declined',handledAt:now(),handledBy:user.id});audit(repo,user,'Restriction change declined','restrictions',referral.id,undefined,reason);notify(repo,referral.actorId,'restriction','P35',undefined,{body:`Your request to ${referral.change.toLowerCase()} a restriction was declined. Reason: ${reason}`});record=referral;message='Request declined. The restriction is unchanged.';break}
-    case'referRestriction':{requireRole(user,'guidance','osas');const p=actionPayloads.referRestriction.parse(request.payload);const reason=reasonOf(request);const student=find(db.users,p.studentId);if(!canStudentRecord(db,user,student))throw unavailable();const referral={id:repo.nextId('REF'),studentId:student.id,change:p.change,decisionReference:p.decisionReference??'',reason,actorId:user.id,at:now(),status:'Awaiting administrator review'};db.referrals.push(referral);audit(repo,user,'Restriction change requested','restrictions',referral.id);for(const admin of db.users.filter(u=>hasRole(u,'administrator')))notify(repo,admin.id,'restriction','P35');record=referral;message='Request sent. Existing restrictions are unchanged.';break}
+    case'referRestriction':{requireRole(user,'dean');const p=actionPayloads.referRestriction.parse(request.payload);const reason=reasonOf(request);const student=find(db.users,p.studentId);if(!canStudentRecord(db,user,student))throw unavailable();const referral={id:repo.nextId('REF'),studentId:student.id,change:p.change,decisionReference:p.decisionReference??'',reason,actorId:user.id,at:now(),status:'Awaiting administrator review'};db.referrals.push(referral);audit(repo,user,'Restriction change requested','restrictions',referral.id);for(const admin of db.users.filter(u=>hasRole(u,'administrator')))notify(repo,admin.id,'restriction','P35');record=referral;message='Request sent. Existing restrictions are unchanged.';break}
     case'setProfilePhoto':{
       const p=actionPayloads.setProfilePhoto.parse(request.payload)
       // The data URL is checked again here for the decoded size: base64 is about four characters for three bytes.
@@ -1922,18 +1933,18 @@ function runAction(repo:UnitOfWork,user:User,pageId:string,request:ActionRequest
       record={key:p.key,decision:approve?'Approved':'Rejected'}
       message=approve?'Approved. The change is now in force.':'Rejected. Nothing changed.'
       break}
-    case'moderate':{const reviewer=hasPermission(user,'moderation.review');if(!reviewer&&!hasPermission(user,'moderation.referral')&&!hasPermission(user,'moderation.osas'))throw deny();const p=actionPayloads.moderate.parse(request.payload);const reason=reasonOf(request);const m=find(db.moderation,id);if(!canSeeModeration(user,m))throw unavailable()
+    case'moderate':{const reviewer=hasPermission(user,'moderation.review');if(!reviewer&&!hasPermission(user,'moderation.referral')&&!hasPermission(user,'moderation.dean'))throw deny();const p=actionPayloads.moderate.parse(request.payload);const reason=reasonOf(request);const m=find(db.moderation,id);if(!canSeeModeration(user,m))throw unavailable()
       // D-04 (decided 2026-11-10): a moderator refers user-reported content to the CCS Secretary, who makes the final decision on it.
-      if(m.status===referredStatus){if(!hasPermission(user,'moderation.referral'))throw conflict('This item was referred to the CCS Secretary.');if(!['dismiss','osas'].includes(p.decision))throw conflict('The CCS Secretary dismisses the flag or sends it to OSAS.')}
-      else if(m.status===osasStatus){if(!hasPermission(user,'moderation.osas'))throw conflict('This item was sent to OSAS.');if(!['keep','remove','warn'].includes(p.decision))throw conflict('OSAS keeps the content, removes it, or removes it with a warning.')}
+      if(m.status===referredStatus){if(!hasPermission(user,'moderation.referral'))throw conflict('This item was referred to the CCS Secretary.');if(!['dismiss','dean'].includes(p.decision))throw conflict('The CCS Secretary dismisses the flag or sends it to the Dean.')}
+      else if(m.status===deanStatus){if(!hasPermission(user,'moderation.dean'))throw conflict('This item was sent to the Dean.');if(!['keep','remove','warn'].includes(p.decision))throw conflict('The Dean keeps the content, removes it, or removes it with a warning.')}
       else if(!reviewer||m.status!=='Pending')throw conflict('This item has already been reviewed.')
-      else if(['dismiss','osas'].includes(p.decision))throw conflict('Keep, remove, warn, or refer the item to the CCS Secretary.')
-      const osasOfficers=p.decision==='osas'?db.users.filter(u=>u.active&&hasPermission(u,'moderation.osas')):[]
-      if(p.decision==='osas'&&!osasOfficers.length)throw conflict('No OSAS account is active, so this cannot be sent to OSAS yet.')
+      else if(['dismiss','dean'].includes(p.decision))throw conflict('Keep, remove, warn, or refer the item to the CCS Secretary.')
+      const deanOfficers=p.decision==='dean'?db.users.filter(u=>u.active&&hasPermission(u,'moderation.dean')):[]
+      if(p.decision==='dean'&&!deanOfficers.length)throw conflict('No Dean account is active, so this cannot be sent to the Dean yet.')
       const secretaries=p.decision==='refer'?db.users.filter(u=>u.active&&hasPermission(u,'moderation.referral')):[]
       if(p.decision==='refer'&&m.source!=='User')throw deny()
       if(p.decision==='refer'&&!secretaries.length)throw conflict('The CCS Secretary account is not active, so this cannot be referred yet.')
-      const wasHeldPost=m.itemType==='post'&&m.source==='Filter'&&m.status==='Pending'&&!db.moderation.some(other=>other!==m&&other.itemType==='post'&&other.itemId===m.itemId&&heldStatuses.includes(other.status));m.status=p.decision==='keep'?'Kept':p.decision==='dismiss'?'Dismissed':p.decision==='osas'?osasStatus:p.decision==='refer'?referredStatus:p.decision==='warn'?'Removed and warned':'Removed';m.history.push({at:now(),actorId:user.id,decision:p.decision,reason});if(['remove','warn'].includes(p.decision)){if(m.itemType==='post')find(db.posts,m.parentId).removed=true;else if(m.itemType==='comment'){const comment=find(find(db.posts,m.parentId).comments,m.itemId);comment.body='This content was removed after review.'}else{const message=find(find(db.threads,m.parentId).messages,m.itemId);message.body='This content was removed after review.';message.attachments=undefined;redactNotices(db,message.id)}}if(p.decision==='keep'&&wasHeldPost){const kept=db.posts.find(post=>post.id===m.itemId);if(kept&&!kept.removed){notifyAnnouncementMembers(repo,kept);notifyClassPost(repo,kept)}}audit(repo,user,'Moderation decision','moderation',m.id);for(const secretary of secretaries)notify(repo,secretary.id,'moderation','P50',m.id);for(const officer of osasOfficers)notify(repo,officer.id,'moderation','P50',m.id,{body:'The CCS Secretary sent a flagged item to OSAS for a decision.'});if(p.notifyAuthor){const kept=m.status==='Kept'||m.status==='Dismissed';const what=m.itemType==='message'?'message':m.itemType==='comment'?'comment':'post';const link:[string,string]|undefined=kept?(m.itemType==='message'?['P12',m.parentId]:['P06',m.itemType==='post'?m.itemId:m.parentId]):undefined;notify(repo,m.authorId,'moderation',link?.[0]??'P40',link?.[1],{body:kept?`A reviewer looked at your ${what} and kept it. Nothing changes.`:p.decision==='refer'||p.decision==='osas'?`A reviewer sent your ${what} to the office that handles it. You will hear from them if anything changes.`:`A reviewer removed your ${what}${p.decision==='warn'?' and recorded a warning':''}. Reason: ${reason}`})};record={id:m.id,status:m.status,history:m.history};message='Decision recorded.';break}
+      const wasHeldPost=m.itemType==='post'&&m.source==='Filter'&&m.status==='Pending'&&!db.moderation.some(other=>other!==m&&other.itemType==='post'&&other.itemId===m.itemId&&heldStatuses.includes(other.status));m.status=p.decision==='keep'?'Kept':p.decision==='dismiss'?'Dismissed':p.decision==='dean'?deanStatus:p.decision==='refer'?referredStatus:p.decision==='warn'?'Removed and warned':'Removed';m.history.push({at:now(),actorId:user.id,decision:p.decision,reason});if(['remove','warn'].includes(p.decision)){if(m.itemType==='post')find(db.posts,m.parentId).removed=true;else if(m.itemType==='comment'){const comment=find(find(db.posts,m.parentId).comments,m.itemId);comment.body='This content was removed after review.'}else{const message=find(find(db.threads,m.parentId).messages,m.itemId);message.body='This content was removed after review.';message.attachments=undefined;redactNotices(db,message.id)}}if(p.decision==='keep'&&wasHeldPost){const kept=db.posts.find(post=>post.id===m.itemId);if(kept&&!kept.removed){notifyAnnouncementMembers(repo,kept);notifyClassPost(repo,kept)}}audit(repo,user,'Moderation decision','moderation',m.id);for(const secretary of secretaries)notify(repo,secretary.id,'moderation','P50',m.id);for(const officer of deanOfficers)notify(repo,officer.id,'moderation','P50',m.id,{body:'The CCS Secretary sent a flagged item to the Dean for a decision.'});if(p.notifyAuthor){const kept=m.status==='Kept'||m.status==='Dismissed';const what=m.itemType==='message'?'message':m.itemType==='comment'?'comment':'post';const link:[string,string]|undefined=kept?(m.itemType==='message'?['P12',m.parentId]:['P06',m.itemType==='post'?m.itemId:m.parentId]):undefined;notify(repo,m.authorId,'moderation',link?.[0]??'P40',link?.[1],{body:kept?`A reviewer looked at your ${what} and kept it. Nothing changes.`:p.decision==='refer'||p.decision==='dean'?`A reviewer sent your ${what} to the office that handles it. You will hear from them if anything changes.`:`A reviewer removed your ${what}${p.decision==='warn'?' and recorded a warning':''}. Reason: ${reason}`})};record={id:m.id,status:m.status,history:m.history};message='Decision recorded.';break}
     default:throw new ApiError(400,'That action does not exist.','VALIDATION_ERROR')
   }
   return {...JSON.parse(JSON.stringify({ok:true,message,...(record===undefined?{}:{record})})) as {ok:true;message:string;record?:unknown},outbox}

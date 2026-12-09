@@ -125,27 +125,28 @@ describe('DEAN-04 college evaluation results', () => {
   })
 })
 
+// The Guidance duties of GUD-03 moved to the Dean on 8 December 2026.
 describe('GUD-03 offense and Good Moral support', () => {
   it('GUD-03-V opens a student in scope after a purpose, logs the opening, and shows the offense history', async () => {
-    const guidance = await login('QCU-GUIDANCE')
+    const dean = await login('QCU-FAC-PAULA-DELACRUZ')
     const before = repo.read().audit.length
-    const record = (await guidance.get('/api/pages/P34?id=QCU-STU-RESTRICTED&purpose=Case%20handling')).body.data.record
+    const record = (await dean.get('/api/pages/P34?id=QCU-STU-RESTRICTED&purpose=Case%20handling')).body.data.record
     expect(record.offenses.map((o: { id: string }) => o.id)).toEqual(['OFF-0101'])
-    expect(repo.read().audit.slice(before)).toEqual([expect.objectContaining({ actorId: 'QCU-GUIDANCE', action: 'Record opened', purpose: 'Case handling' })])
+    expect(repo.read().audit.slice(before)).toEqual([expect.objectContaining({ actorId: 'QCU-FAC-PAULA-DELACRUZ', action: 'Record opened', purpose: 'Case handling' })])
   })
 
   it('GUD-03-I shows no offenses and no Good Moral status for a student who has none', async () => {
-    const guidance = await login('QCU-GUIDANCE')
-    const record = (await guidance.get('/api/pages/P34?id=QCU-STU-IT-A&purpose=Case%20handling')).body.data.record
+    const dean = await login('QCU-FAC-PAULA-DELACRUZ')
+    const record = (await dean.get('/api/pages/P34?id=QCU-STU-IT-A&purpose=Case%20handling')).body.data.record
     expect(record.offenses).toEqual([])
     expect(record.goodMoral).toBeUndefined()
   })
 
-  it('GUD-03-B does not let Guidance apply a restriction or open a student outside its cases', async () => {
-    const guidance = await login('QCU-GUIDANCE')
-    const apply = await guidance.post('/api/pages/P35/actions').send({ action: 'applyRestriction', reason: 'Test', payload: { studentId: 'QCU-STU-IT-A', features: ['post.create'], basis: 'Test basis', decisionReference: 'QCU-DEC-T', starts: '2026-11-10', ends: '2026-12-10' } })
+  it('GUD-03-B does not let the Dean apply a restriction, or a Program Chair open a student of another program', async () => {
+    const dean = await login('QCU-FAC-PAULA-DELACRUZ')
+    const apply = await dean.post('/api/pages/P35/actions').send({ action: 'applyRestriction', reason: 'Test', payload: { studentId: 'QCU-STU-IT-A', features: ['post.create'], basis: 'Test basis', decisionReference: 'QCU-DEC-T', starts: '2026-11-10', ends: '2026-12-10' } })
     expect(apply.status).toBe(403)
-    expect((await guidance.get('/api/pages/P34?id=QCU-STU-CS&purpose=Case%20handling')).status).toBe(404)
+    expect((await (await login('QCU-CHAIR-CS')).get('/api/pages/P34?id=QCU-STU-IT-A&purpose=Case%20handling')).status).toBe(404)
   })
 })
 

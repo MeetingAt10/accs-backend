@@ -10,7 +10,10 @@ import { setUpAuthStore } from './helpers.js'
 type Module = { id: string; role: string; name: string; pages: string[] }
 const { modules } = JSON.parse(readFileSync(new URL('./fixtures/doc003-modules.json', import.meta.url), 'utf8')) as { modules: Module[] }
 
-const accounts: Record<string, string> = { student: 'QCU-STU-IT-A', organization: 'QCU-ORG', professor: 'QCU-PROF-IT', chair: 'QCU-CHAIR-IT', dean: 'QCU-FAC-PAULA-DELACRUZ', administrator: 'ACCS-ADMIN', guidance: 'QCU-GUIDANCE', osas: 'QCU-OSAS' }
+const accounts: Record<string, string> = { student: 'QCU-STU-IT-A', organization: 'QCU-ORG', professor: 'QCU-PROF-IT', chair: 'QCU-CHAIR-IT', dean: 'QCU-FAC-PAULA-DELACRUZ', administrator: 'ACCS-ADMIN' }
+// 8 December 2026: the Guidance and OSAS roles were removed and their modules (case handling, offenses, Good Moral,
+// restrictions) moved to the Dean.
+const ownerOf = (role: string) => (role === 'guidance' || role === 'osas' ? 'dean' : role)
 
 describe('DOC003 module inventory', () => {
   it('has the 55 modules per role group in the inventory (the 58 of DOC003 without the President’s Office and CCS Staff)', () => {
@@ -21,7 +24,7 @@ describe('DOC003 module inventory', () => {
   })
 
   for (const module of modules) {
-    const roles = module.role === 'all' ? Object.keys(accounts) : [module.role]
+    const roles = module.role === 'all' ? Object.keys(accounts) : [ownerOf(module.role)]
     it(`${module.id} ${module.name}: owning role reaches at least one module page`, async () => {
       expect(module.pages.length).toBeGreaterThan(0)
       const app = createApp(createMemoryRepository(), { authStore: setUpAuthStore() })

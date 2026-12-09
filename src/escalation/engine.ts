@@ -182,6 +182,8 @@ export function scopeOf(tokens: string[]): Scope {
 export type Signals = { aboutAdvisor: boolean; conflictedAdviser: boolean; involvedUserIds: string[] }
 export type Decision = {
   stage: Stage; bypassed: boolean; aboutAdvisor: boolean; possibleConflict: boolean; involvedUserIds: string[]; reason: string
+  /** The Dean is the last office: a concern that reaches the Dean although it may be about the Dean is flagged on the case. */
+  deanInvolved: boolean
   trace: { engineVersion: string; lexiconVersion: string; rule: string; scope: Scope; severityHint?: 'critical'; criticalTerm?: string; mentions: Mention[]; heldBack: string[]; thresholds: { bypass: number; triage: number } }
 }
 
@@ -218,8 +220,8 @@ export function route(text: string, people: Person[], signals: Signals, chairIds
   if (adviserConflict || explicit) { aboutAdvisor = true; if (adviser) involved.add(adviser.id) }
   if (deanConflicts.length && !config.higherBypass) heldBack.push('The Dean may be involved.')
 
-  if (criticalHit && config.criticalToGuidance) {
-    stage = 'guidance'; rule = 'critical'; reason = 'Critical concern. Sent to the Guidance Office.'
+  if (criticalHit && config.criticalToDean) {
+    stage = 'dean'; rule = 'critical'; reason = 'Critical concern. Sent to the Dean.'
   } else if (explicit || adviserConflict || subjectConflicts.length) {
     stage = 'chair'; rule = explicit && !adviserConflict && !subjectConflicts.length ? 'student-or-named-adviser' : adviserConflict ? 'adviser-conflict' : 'subject-professor-conflict'
     reason = rule === 'subject-professor-conflict' ? 'A subject professor may be involved. Sent to the Program Chair for review.' : 'The adviser may be involved. Sent to the Program Chair for review.'
@@ -228,7 +230,8 @@ export function route(text: string, people: Person[], signals: Signals, chairIds
   } else if (scope === 'program' || scope === 'college') {
     stage = 'chair'; rule = 'wide-scope'; reason = `The concern affects the whole ${scope}. Sent to the Program Chair.`
   }
-  if (criticalHit && !config.criticalToGuidance) heldBack.push('Consider referring this concern to the Guidance Office.')
+  // The QCU Guidance Office is the university's counselling office, outside ACCS; handlers are reminded it exists.
+  if (criticalHit) heldBack.push('Consider referring the student to the QCU Guidance Office.')
 
   // Held-back notes are shown to handlers, so they say what to watch for, not which rule is waiting for approval.
   // A chair conflict moves past the chair only when the higher bypass is on. A chair stage where every chair is involved
@@ -237,14 +240,20 @@ export function route(text: string, people: Person[], signals: Signals, chairIds
   const noFreeChair = stage === 'chair' && chairIds.length > 0 && !chairsFree.length
   if (chairConflicts.length && !config.higherBypass && !noFreeChair) {
     heldBack.push('The Program Chair may be involved.')
-  } else if (stage !== 'guidance' && (config.higherBypass && chairConflicts.length || noFreeChair)) {
+  } else if (rule !== 'critical' && (config.higherBypass && chairConflicts.length || noFreeChair)) {
     stage = 'dean'; rule = 'chair-conflict'; reason = 'The Program Chair may be involved. Sent to the Dean.'
-    // The Dean cannot receive a concern about the Dean either.
-    if (deanConflicts.length) { stage = 'guidance'; rule = 'chair-and-dean-conflict'; reason = 'The Program Chair and the Dean may be involved. Sent to the Guidance Office.' }
+    // No office in ACCS is above the Dean: a concern about the Chair and the Dean goes to the Dean, flagged (8 December 2026).
+    if (deanConflicts.length) { rule = 'chair-and-dean-conflict'; reason = 'The Program Chair and the Dean may be involved. Sent to the Dean and flagged on the case.' }
+  }
+  // A concern that ends at the Dean is read by the Dean even when the Dean may be involved; the flag says so.
+  const deanInvolved = stage === 'dean' && deanConflicts.length > 0
+  if (deanInvolved) {
+    for (const m of deanConflicts) involved.delete(m.personId)
+    if (!heldBack.includes('The Dean may be involved.')) heldBack.push('The Dean may be involved.')
   }
 
   return {
-    stage, bypassed: stage !== 'adviser', aboutAdvisor, possibleConflict: rule === 'possible-conflict' || heldBack.length > 0,
+    stage, bypassed: stage !== 'adviser', aboutAdvisor, deanInvolved, possibleConflict: rule === 'possible-conflict' || heldBack.length > 0,
     involvedUserIds: [...involved], reason,
     trace: { engineVersion: ENGINE_VERSION, lexiconVersion: LEXICON_VERSION, rule, scope, ...(criticalHit ? { severityHint: 'critical' as const, criticalTerm: criticalHit.text } : {}), mentions, heldBack, thresholds: { bypass: config.conflictBypass, triage: config.conflictTriage } },
   }

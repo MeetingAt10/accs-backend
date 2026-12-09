@@ -95,11 +95,11 @@ describe('case status', () => {
       expect(['Submitted', 'Read', 'Escalated', 'Resolved', 'Closed', 'Draft']).toContain(report.status)
       expect(report.office).toBeTruthy()
     }
-    const filed = await repo.transact((unit) => unit.read().reports.find((r) => r.stage === 'guidance' && r.caseFileId))
+    const filed = await repo.transact((unit) => unit.read().reports.find((r) => r.stage === 'dean' && r.caseFileId))
     expect(filed).toBeTruthy()
-    const guidance = await login('QCU-GUIDANCE')
-    const record = (await guidance.get(`/api/pages/P22?id=${filed!.id}`)).body.data.record
-    expect(record).toMatchObject({ status: 'Escalated', office: 'Guidance Office', type: 'Case File' })
+    const dean = await login('QCU-FAC-PAULA-DELACRUZ')
+    const record = (await dean.get(`/api/pages/P22?id=${filed!.id}`)).body.data.record
+    expect(record).toMatchObject({ status: 'Escalated', office: 'Dean', type: 'Case File' })
   })
 })
 

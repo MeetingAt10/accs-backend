@@ -1,6 +1,6 @@
-// Cases move Adviser → Program Chair → Dean → Guidance → OSAS → President's Office in a fixed order (issue #29). The
-// President's Office stage was removed on 2026-11-10 and restored on 2026-11-24 to match the paper (Chapter 1,
-// Significance of the Study): it receives only executive-level cases from OSAS and can return them to OSAS.
+// Cases move Adviser → Program Chair → Dean in a fixed order (issue #29), as in the approved proposal (decided 8 December
+// 2026). The Guidance, OSAS and President's Office stages were removed; the Dean is the last office. The Program Chair
+// opens the Case File (or the Dean, for a case that skipped the Chair).
 import request from 'supertest'
 import { beforeEach, describe, expect, it } from 'vitest'
 
@@ -8,7 +8,7 @@ import { applyAccounts } from '../src/accounts.js'
 import { createApp } from '../src/app.js'
 import { createRecordRepository } from '../src/persist.js'
 import { createMemoryRecordStore } from '../src/records.js'
-import { roles, type User } from '../src/schemas.js'
+import { currentRoles, roles, type User } from '../src/schemas.js'
 import { createMemoryRepository, type Report } from '../src/store.js'
 import { seedPassword, setUpAuthStore } from './helpers.js'
 
@@ -25,104 +25,143 @@ type Agent = Awaited<ReturnType<typeof login>>
 const act = (agent: Agent, recordId: string, type: string, extra: object = {}) =>
   agent.post('/api/pages/P22/actions').send({ action: 'caseAction', recordId, reason: 'Reviewed the case', payload: { type, update: 'An update.', ...extra } })
 const report = (id: string) => repo.read().reports.find((r) => r.id === id)!
+const deanIds = () => repo.read().users.filter((u) => u.roles.includes('dean')).map((u) => u.id)
 
 describe('fixed case order (issue #29)', () => {
-  it('lets OSAS transfer a case to the President\'s Office, which can return it to OSAS', async () => {
-    const osas = await login('QCU-OSAS')
-    const view = (await osas.get('/api/pages/P22?id=RPT-0246')).body.data.record
-    expect(view.stage).toBe('osas')
-    expect(view.allowedActions).toEqual(['respond', 'recordAction', 'milestone', 'resolve', 'transfer'])
-    expect((await act(osas, 'RPT-0246', 'escalate')).status).toBe(409)
-    expect((await act(osas, 'RPT-0246', 'transfer')).status).toBe(200)
-    expect(report('RPT-0246').stage).toBe('executive')
-
-    const president = await login('QCU-PRESIDENT')
-    const atPresident = (await president.get('/api/pages/P22?id=RPT-0246')).body.data.record
-    expect(atPresident.allowedActions).toEqual(['respond', 'recordAction', 'resolve', 'return'])
-    expect((await act(president, 'RPT-0246', 'transfer')).status).toBe(409)
-    expect((await act(president, 'RPT-0246', 'return')).status).toBe(200)
-    expect(report('RPT-0246').stage).toBe('osas')
+  it('ends at the Dean: no escalation, transfer or return past it', async () => {
+    const dean = await login('QCU-FAC-PAULA-DELACRUZ')
+    const view = (await dean.get('/api/pages/P22?id=RPT-0246')).body.data.record
+    expect([view.stage, view.office]).toEqual(['dean', 'Dean'])
+    expect(view.allowedActions).toEqual(['respond', 'recordAction', 'milestone', 'resolve'])
+    for (const type of ['escalate', 'transfer', 'return']) expect([type, (await act(dean, 'RPT-0246', type)).status]).toEqual([type, type === 'escalate' ? 409 : 400])
+    expect(report('RPT-0246').stage).toBe('dean')
   })
 
-  it('passes over an office whose every member is involved in the report', async () => {
-    // RPT-0242 is with the BSIT Program Chair; it is about the Dean, so escalating it skips the Dean.
-    const deans = repo.read().users.filter((u) => u.roles.includes('dean')).map((u) => u.id)
+  it('sends the Program Chair only to the Dean', async () => {
+    const chair = await login('QCU-CHAIR-IT')
+    expect((await act(chair, 'RPT-0242', 'escalate', { nextStage: 'adviser' })).status).toBe(409)
+    expect((await act(chair, 'RPT-0242', 'escalate', { nextStage: 'guidance' })).status).toBe(400)
+    const sent = await act(chair, 'RPT-0242', 'escalate')
+    expect(sent.status, JSON.stringify(sent.body)).toBe(200)
+    expect([report('RPT-0242').stage, report('RPT-0242').status]).toEqual(['dean', 'Escalated to Dean'])
+  })
+
+  it('lets the Program Chair open the Case File, then add milestones', async () => {
+    const chair = await login('QCU-CHAIR-IT')
+    expect((await chair.get('/api/pages/P22?id=RPT-0242')).body.data.record.allowedActions).toEqual(['respond', 'recordAction', 'convert', 'resolve', 'escalate'])
+    expect((await act(chair, 'RPT-0242', 'milestone')).status).toBe(409)
+    expect((await act(chair, 'RPT-0242', 'convert')).status).toBe(200)
+    expect(report('RPT-0242')).toMatchObject({ status: 'Case File at Program Chair', caseFileId: expect.stringMatching(/^CF-/) })
+    expect((await act(chair, 'RPT-0242', 'convert')).status).toBe(409)
+    expect((await act(chair, 'RPT-0242', 'milestone')).status).toBe(200)
+  })
+
+  it('lets the Dean open a Case File for a case that skipped the Program Chair, but never the adviser', async () => {
+    const dean = await login('QCU-FAC-PAULA-DELACRUZ')
+    expect((await dean.get('/api/pages/P22?id=RPT-0243')).body.data.record.allowedActions).toContain('convert')
+    expect((await act(dean, 'RPT-0243', 'convert')).status).toBe(200)
+    expect(report('RPT-0243').status).toBe('Case File at Dean')
+    const adviser = await login(report('RPT-0241').adviserId!)
+    expect((await adviser.get('/api/pages/P22?id=RPT-0241')).body.data.record.allowedActions).not.toContain('convert')
+    expect((await act(adviser, 'RPT-0241', 'convert')).status).toBe(409)
+  })
+
+  it('gives the case to a Dean the concern may be about, flagged, since no office is above the Dean', async () => {
+    const deans = deanIds()
     report('RPT-0242').involvedUserIds.push(...deans)
     const sent = await act(await login('QCU-CHAIR-IT'), 'RPT-0242', 'escalate')
     expect(sent.status, JSON.stringify(sent.body)).toBe(200)
-    expect(report('RPT-0242').stage).toBe('guidance')
+    expect(report('RPT-0242')).toMatchObject({ stage: 'dean', deanInvolved: true })
+    expect(report('RPT-0242').involvedUserIds.some((id) => deans.includes(id))).toBe(false)
+    const view = (await (await login('QCU-FAC-PAULA-DELACRUZ')).get('/api/pages/P22?id=RPT-0242')).body.data.record
+    expect(view).toMatchObject({ deanInvolved: true, readOnly: false })
+    // The student never sees the flag.
+    const own = (await (await login(report('RPT-0242').ownerId)).get('/api/pages/P20?id=RPT-0242')).body.data.record
+    expect(own.deanInvolved).toBeUndefined()
   })
 
-  it('refuses an escalation when no office further on can take the report', async () => {
-    const offices = repo.read().users.filter((u) => u.roles.some((r) => ['dean', 'guidance', 'osas', 'president'].includes(r))).map((u) => u.id)
-    report('RPT-0242').involvedUserIds.push(...offices)
+  it('refuses an escalation when no Dean account can take the report', async () => {
+    for (const user of repo.read().users) if (user.roles.includes('dean')) user.active = false
     const refused = await act(await login('QCU-CHAIR-IT'), 'RPT-0242', 'escalate')
     expect([refused.status, report('RPT-0242').stage]).toEqual([409, 'chair'])
   })
 
-  it('lets OSAS resolve and then close a case', async () => {
-    const osas = await login('QCU-OSAS')
-    expect((await act(osas, 'RPT-0246', 'resolve')).status).toBe(200)
-    expect((await act(osas, 'RPT-0246', 'close')).status).toBe(200)
+  it('lets the Dean resolve and then close a case', async () => {
+    const dean = await login('QCU-FAC-PAULA-DELACRUZ')
+    expect((await act(dean, 'RPT-0246', 'resolve')).status).toBe(200)
+    expect((await dean.get('/api/pages/P22?id=RPT-0246')).body.data.record.allowedActions).toEqual(['close'])
+    expect((await act(dean, 'RPT-0246', 'close')).status).toBe(200)
     expect(report('RPT-0246').status).toBe('Closed')
   })
-
-  it('sends the Dean only to Guidance, and Guidance only to OSAS after a Case File', async () => {
-    const dean = await login('QCU-FAC-PAULA-DELACRUZ')
-    expect((await act(dean, 'RPT-0243', 'transfer', { nextStage: 'osas' })).status).toBe(409)
-    expect(report('RPT-0243').stage).toBe('dean')
-    expect((await act(dean, 'RPT-0243', 'transfer')).status).toBe(200)
-    expect(report('RPT-0243').stage).toBe('guidance')
-
-    const guidance = await login('QCU-GUIDANCE')
-    expect((await act(guidance, 'RPT-0243', 'transfer')).status).toBe(409)
-    expect((await act(guidance, 'RPT-0243', 'convert')).status).toBe(200)
-    expect((await act(guidance, 'RPT-0243', 'transfer')).status).toBe(200)
-    expect(report('RPT-0243').stage).toBe('osas')
-  })
-
-  it('refuses a return from OSAS and a jump from the Dean to the President\'s Office', async () => {
-    const osas = await login('QCU-OSAS')
-    expect((await act(osas, 'RPT-0246', 'return')).status).toBe(409)
-    const dean = await login('QCU-FAC-PAULA-DELACRUZ')
-    expect((await act(dean, 'RPT-0243', 'transfer', { nextStage: 'executive' })).status).toBe(409)
-  })
 })
 
-describe('the President\'s Office role (restored 2026-11-24)', () => {
-  it('has a president role, label and sample account that can sign in', async () => {
-    expect(roles).toContain('president')
-    expect(repo.read().users.some((u) => u.id === 'QCU-PRESIDENT' && u.roles.includes('president'))).toBe(true)
-    const session = (await (await login('QCU-PRESIDENT')).get('/api/session')).body
-    expect(Object.keys(session.roleLabels)).toContain('president')
+describe('Guidance, OSAS and the President\'s Office are no longer roles (8 December 2026)', () => {
+  it('has no such roles or labels, and their sample accounts sign in as CCS Staff without case access', async () => {
+    for (const role of ['guidance', 'osas', 'president']) expect(roles).not.toContain(role)
+    for (const id of ['QCU-GUIDANCE', 'QCU-OSAS', 'QCU-PRESIDENT']) {
+      const session = (await (await login(id)).get('/api/session')).body
+      expect([id, session.user.roles]).toEqual([id, ['staff']])
+      expect(session.allowedPages).not.toContain('P22')
+      expect(Object.keys(session.roleLabels)).not.toEqual(expect.arrayContaining(['guidance']))
+    }
   })
 
-  it('keeps a stored president role', () => {
+  it('keeps an account that held a removed role, as CCS Staff', () => {
+    expect(currentRoles(['osas'])).toEqual(['staff'])
+    expect(currentRoles(['guidance', 'president'])).toEqual(['staff'])
+    expect(currentRoles(['staff', 'osas'])).toEqual(['staff'])
+    expect(currentRoles(['professor', 'unknown'])).toEqual(['professor'])
     const db = repo.read()
     const base = db.users.find((u) => u.id === 'QCU-OSAS')!
-    const presidentOnly = { ...structuredClone(base), id: 'OLD-PRESIDENT', email: 'old.president@example.com', roles: ['president'], active: true } as unknown as User
-    applyAccounts(db, [presidentOnly])
-    expect(db.users.find((u) => u.id === 'OLD-PRESIDENT')).toMatchObject({ roles: ['president'], active: true })
+    const stored = { ...structuredClone(base), id: 'OLD-PRESIDENT', email: 'old.president@example.com', roles: ['president'], active: true } as unknown as User
+    applyAccounts(db, [stored])
+    expect(db.users.find((u) => u.id === 'OLD-PRESIDENT')).toMatchObject({ roles: ['staff'], active: true })
   })
 })
 
-describe('reports stored at the President\'s Office stage', () => {
-  it('reads a report stored with stage executive as still being with the President\'s Office', async () => {
+describe('records stored before 8 December 2026', () => {
+  const storeWith = async (change: (report: Record<string, unknown>) => void, id = 'RPT-0246') => {
+    const store = createMemoryRecordStore()
+    await createRecordRepository(store).transact((unit) => { change(unit.read().reports.find((item) => item.id === id)! as unknown as Record<string, unknown>) })
+    return createRecordRepository(store)
+  }
+
+  it('reads a report stored at the President\'s Office, OSAS or Guidance as with the Dean, and the Dean can act on it', async () => {
+    for (const stage of ['executive', 'osas', 'guidance']) {
+      const fresh = await storeWith((r) => {
+        r.stage = stage
+        r.status = 'Case File at Guidance'
+        ;(r.history as { stage: string; actorRole: string }[]).push({ ...(r.history as object[])[0], id: `H-${stage}`, stage, actorRole: stage === 'executive' ? 'president' : stage } as never)
+      })
+      const stored = await fresh.view((unit) => unit.read().reports.find((r) => r.id === 'RPT-0246')!)
+      expect([stage, stored.stage, stored.status]).toEqual([stage, 'dean', 'Case File at Dean'])
+      expect(stored.history.every((h) => ['adviser', 'chair', 'dean'].includes(h.stage))).toBe(true)
+      expect(stored.history.at(-1)!.actorRole).toBe('staff')
+      app = createApp(fresh, { authStore: setUpAuthStore() })
+      const dean = await login('QCU-FAC-PAULA-DELACRUZ')
+      expect((await dean.get('/api/pages/P22?id=RPT-0246')).body.data.record).toMatchObject({ office: 'Dean', readOnly: false })
+      expect((await act(dean, 'RPT-0246', 'resolve')).status).toBe(200)
+    }
+  })
+
+  it('keeps a resolved or closed status, and flags a stored report the Dean was kept out of', async () => {
+    const fresh = await storeWith((r) => {
+      r.stage = 'guidance'
+      r.status = 'Resolved'
+      r.involvedUserIds = ['QCU-FAC-PAULA-DELACRUZ', 'QCU-STU-CS']
+      r.routing = { rule: 'chair-and-dean-conflict', mentions: [{ personId: 'QCU-FAC-PAULA-DELACRUZ', role: 'dean' }] }
+    })
+    const stored = await fresh.view((unit) => unit.read().reports.find((r) => r.id === 'RPT-0246')!)
+    expect(stored).toMatchObject({ stage: 'dean', status: 'Resolved', deanInvolved: true, involvedUserIds: ['QCU-STU-CS'] })
+  })
+
+  it('reads a moderation item sent to OSAS as sent to the Dean', async () => {
     const store = createMemoryRecordStore()
     await createRecordRepository(store).transact((unit) => {
-      const r = unit.read().reports.find((item) => item.id === 'RPT-0246')! as unknown as Record<string, unknown> & Report
-      ;(r as { stage: string }).stage = 'executive'
+      unit.read().moderation.push({ id: 'MOD-OLD', itemType: 'post', itemId: 'POST-0101', parentId: '', authorId: 'QCU-STU-IT-A', source: 'User', reason: 'Flagged', excerpt: 'Text', status: 'Sent to OSAS', at: '2026-11-30T00:00:00.000Z', history: [{ at: '2026-11-30T00:00:00.000Z', actorId: 'QCU-SECRETARY', decision: 'osas', reason: 'Needs a decision' }] })
     })
-    const fresh = createRecordRepository(store)
-    const stored = await fresh.view((unit) => unit.read().reports.find((r) => r.id === 'RPT-0246')!)
-    expect(stored.stage).toBe('executive')
-
-    app = createApp(fresh, { authStore: setUpAuthStore() })
-    const president = await login('QCU-PRESIDENT')
-    const view = await president.get('/api/pages/P22?id=RPT-0246')
-    expect(view.status).toBe(200)
-    expect(view.body.data.record).toMatchObject({ office: "President's Office" })
-    expect((await act(president, 'RPT-0246', 'resolve')).status).toBe(200)
+    const stored = await createRecordRepository(store).view((unit) => unit.read().moderation.find((m) => m.id === 'MOD-OLD')!)
+    expect([stored.status, stored.history[0]!.decision]).toEqual(['Sent to the Dean', 'dean'])
   })
 })
 

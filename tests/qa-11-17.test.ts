@@ -154,8 +154,8 @@ describe('the administrator changing restrictions (QA 17 November: only Lift was
   it('extends and shortens an active restriction, tells the student, and closes the waiting request', async () => {
     const admin = await login('ACCS-ADMIN')
     const id = await applied(admin)
-    const guidance = await login('QCU-GUIDANCE')
-    const asked = await guidance.post('/api/pages/P35/actions').send({ action: 'referRestriction', reason: 'Needs more time', payload: { studentId: 'QCU-STU-IT-A', change: 'Extend' } })
+    const dean = await login('QCU-FAC-PAULA-DELACRUZ')
+    const asked = await dean.post('/api/pages/P35/actions').send({ action: 'referRestriction', reason: 'Needs more time', payload: { studentId: 'QCU-STU-IT-A', change: 'Extend' } })
     expect(asked.status, JSON.stringify(asked.body)).toBe(200)
     const change = (until: string) => admin.post('/api/pages/P35/actions').send({ action: 'changeRestrictionEnd', recordId: id, reason: 'As requested', payload: { until } })
     expect((await change(day(14))).body.message).toBe('Restriction extended.')
@@ -163,17 +163,17 @@ describe('the administrator changing restrictions (QA 17 November: only Lift was
     expect(repo.read().referrals.find((r) => r.id === asked.body.record.id)).toMatchObject({ status: 'Done: restriction extended' })
     expect((await change(day(3))).body.message).toBe('Restriction shortened.')
     expect((await change(day(0))).status).toBe(400)
-    expect((await (await login('QCU-OSAS')).post('/api/pages/P35/actions').send({ action: 'changeRestrictionEnd', recordId: id, reason: 'x', payload: { until: day(5) } })).status).toBe(403)
+    expect((await (await login('QCU-FAC-PAULA-DELACRUZ')).post('/api/pages/P35/actions').send({ action: 'changeRestrictionEnd', recordId: id, reason: 'x', payload: { until: day(5) } })).status).toBe(403)
   })
 
   it('declines a change request and tells the office that asked', async () => {
     const admin = await login('ACCS-ADMIN')
     await applied(admin)
-    const asked = await (await login('QCU-GUIDANCE')).post('/api/pages/P35/actions').send({ action: 'referRestriction', reason: 'Student apologised', payload: { studentId: 'QCU-STU-IT-A', change: 'Lift' } })
+    const asked = await (await login('QCU-FAC-PAULA-DELACRUZ')).post('/api/pages/P35/actions').send({ action: 'referRestriction', reason: 'Student apologised', payload: { studentId: 'QCU-STU-IT-A', change: 'Lift' } })
     const declined = await admin.post('/api/pages/P35/actions').send({ action: 'declineReferral', recordId: asked.body.record.id, reason: 'The decision stands', payload: {} })
     expect(declined.status, JSON.stringify(declined.body)).toBe(200)
     expect(repo.read().referrals.find((r) => r.id === asked.body.record.id)!.status).toBe('Declined')
-    expect(repo.read().notifications.at(-1)).toMatchObject({ recipientId: 'QCU-GUIDANCE', body: 'Your request to lift a restriction was declined. Reason: The decision stands' })
+    expect(repo.read().notifications.at(-1)).toMatchObject({ recipientId: 'QCU-FAC-PAULA-DELACRUZ', body: 'Your request to lift a restriction was declined. Reason: The decision stands' })
     expect((await admin.post('/api/pages/P35/actions').send({ action: 'declineReferral', recordId: asked.body.record.id, reason: 'again', payload: {} })).status).toBe(409)
   })
 

@@ -82,7 +82,7 @@ describe('collections that are not plain rows', () => {
 
   it('keeps one good moral row per student, replaced in place', async () => {
     const { store, cold } = stack()
-    const review = (status: string) => ({ studentId: 'QCU-STU-CS', status, decisionSource: 'Office', notes: '', actorId: 'QCU-GUIDANCE', at })
+    const review = (status: string) => ({ studentId: 'QCU-STU-CS', status, decisionSource: 'Office', notes: '', actorId: 'QCU-FAC-PAULA-DELACRUZ', at })
     await cold().transact((unit) => { unit.read().goodMoral.push(review('Pending QCU review')) })
     await cold().transact((unit) => { const db = unit.read(); db.goodMoral = db.goodMoral.filter((row) => row.studentId !== 'QCU-STU-CS'); db.goodMoral.push(review('Prerequisites reviewed')) })
     expect(store.all().map((item) => [item.table, item.id, item.version])).toEqual([['ccs_discipline', 'QCU-STU-CS', 2]])
@@ -112,8 +112,8 @@ const writes: { collection: string; table: string; step: Step }[] = [
   { collection: 'cycles', table: 'ccs_evaluation', step: { as: 'QCU-FAC-PAULA-DELACRUZ', page: 'P30', action: 'createCycle', payload: { title: 'Stored cycle', term: 'Term', opens: '2027-01-01', closes: '2027-03-01' } } },
   { collection: 'followUps', table: 'ccs_evaluation', step: { as: 'QCU-CHAIR-IT', page: 'P29', action: 'saveFollowUp', recordId: 'QCU-PROF-IT', payload: { note: 'Discussed' } } },
   { collection: 'restrictions', table: 'ccs_discipline', step: { as: 'ACCS-ADMIN', page: 'P35', action: 'applyRestriction', reason: 'Approved', payload: { studentId: 'QCU-STU-IT-A', features: ['post.create'], basis: 'Approved review', decisionReference: 'QCU-DEC-002', until: '2099-01-01' } } },
-  { collection: 'referrals', table: 'ccs_discipline', step: { as: 'QCU-GUIDANCE', page: 'P35', action: 'referRestriction', reason: 'Review the status', payload: { studentId: 'QCU-STU-IT-A', change: 'Review' } } },
-  { collection: 'goodMoral', table: 'ccs_discipline', step: { as: 'QCU-GUIDANCE', page: 'P34', action: 'reviewGoodMoral', recordId: 'QCU-STU-RESTRICTED', payload: { status: 'Prerequisites reviewed', decisionSource: 'Office' } } },
+  { collection: 'referrals', table: 'ccs_discipline', step: { as: 'QCU-FAC-PAULA-DELACRUZ', page: 'P35', action: 'referRestriction', reason: 'Review the status', payload: { studentId: 'QCU-STU-IT-A', change: 'Review' } } },
+  { collection: 'goodMoral', table: 'ccs_discipline', step: { as: 'QCU-FAC-PAULA-DELACRUZ', page: 'P34', action: 'reviewGoodMoral', recordId: 'QCU-STU-RESTRICTED', payload: { status: 'Prerequisites reviewed', decisionSource: 'Office' } } },
   { collection: 'clusters', table: 'ccs_grievance', step: { as: 'QCU-CHAIR-IT', page: 'P24', action: 'reviewCluster', recordId: 'CLUSTER-0101', reason: 'Reviewed', payload: { decision: 'confirmed' } } },
   { collection: 'settings', table: 'ccs_notification', step: { as: 'QCU-STU-IT-A', page: 'P43', action: 'saveSettings', payload: { theme: 'dark', density: 'compact' } } },
   { collection: 'drafts', table: 'ccs_assistant', step: { as: 'QCU-STU-IT-A', page: 'P19', action: 'saveDraft', payload: { narrative: 'Unfinished concern' } } },

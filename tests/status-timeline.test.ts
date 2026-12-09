@@ -60,17 +60,18 @@ describe('status timeline for offices the case moved past (issue #30)', () => {
     expect(caseNotices('QCU-CHAIR-CS', id)).toBeGreaterThanOrEqual(1)
   })
 
-  it('keeps Guidance following a case after forwarding it to OSAS, and tells it about OSAS steps', async () => {
-    const [dean, guidance, osas] = await Promise.all(['QCU-FAC-PAULA-DELACRUZ', 'QCU-GUIDANCE', 'QCU-OSAS'].map(login))
-    expect((await act(dean!, 'RPT-0243', 'transfer')).status).toBe(200)
-    expect((await act(guidance!, 'RPT-0243', 'convert')).status).toBe(200)
-    expect((await act(guidance!, 'RPT-0243', 'transfer')).status).toBe(200)
-    const before = caseNotices('QCU-GUIDANCE', 'RPT-0243')
-    expect((await act(osas!, 'RPT-0243', 'milestone', 'Student called in.')).status).toBe(200)
-    expect(caseNotices('QCU-GUIDANCE', 'RPT-0243')).toBe(before + 1)
-    const seen = await view(guidance!, 'RPT-0243')
-    expect(seen).toMatchObject({ statusOnly: true, office: 'OSAS' })
-    expect(seen.timeline.at(-1)).toMatchObject({ action: 'Milestone added', office: 'OSAS' })
+  it('keeps the adviser following a case the Program Chair forwarded to the Dean, and tells it about each step the Dean takes', async () => {
+    const [student, adviser, chair, dean] = await Promise.all(['QCU-STU-CS', 'QCU-PROF-CS', 'QCU-CHAIR-CS', 'QCU-FAC-PAULA-DELACRUZ'].map(login))
+    const id = await file(student!)
+    expect((await act(adviser!, id, 'escalate')).status).toBe(200)
+    expect((await act(chair!, id, 'convert')).status).toBe(200)
+    expect((await act(chair!, id, 'escalate')).status).toBe(200)
+    const before = caseNotices('QCU-PROF-CS', id)
+    expect((await act(dean!, id, 'milestone', 'Student called in.')).status).toBe(200)
+    expect(caseNotices('QCU-PROF-CS', id)).toBe(before + 1)
+    const seen = await view(adviser!, id)
+    expect(seen).toMatchObject({ statusOnly: true, office: 'Dean' })
+    expect(seen.timeline.at(-1)).toMatchObject({ action: 'Milestone added', office: 'Dean' })
     expect(seen).not.toHaveProperty('narrative')
   })
 
@@ -85,13 +86,18 @@ describe('status timeline for offices the case moved past (issue #30)', () => {
   })
 
   it('never treats a person named in the concern as an earlier handler, so they are not told about it', async () => {
-    // RPT-0246 has passed Guidance and is at OSAS. If it names the Guidance officer, Guidance must not follow it.
-    report('RPT-0246').involvedUserIds = ['QCU-GUIDANCE']
-    expect(isEarlierHandler(users().get('QCU-GUIDANCE')!, report('RPT-0246'))).toBe(false)
-    const before = repo.read().notifications.filter((n) => n.recipientId === 'QCU-GUIDANCE' && n.recordId === 'RPT-0246').length
-    expect((await act(await login('QCU-OSAS'), 'RPT-0246', 'milestone')).status).toBe(200)
-    expect(repo.read().notifications.filter((n) => n.recipientId === 'QCU-GUIDANCE' && n.recordId === 'RPT-0246')).toHaveLength(before)
-    expect((await (await login('QCU-GUIDANCE')).get('/api/pages/P22?id=RPT-0246')).status).toBe(404)
+    // The case has passed the Program Chair and is with the Dean. If it names the chair, the chair must not follow it.
+    const [student, adviser, chair, dean] = await Promise.all(['QCU-STU-CS', 'QCU-PROF-CS', 'QCU-CHAIR-CS', 'QCU-FAC-PAULA-DELACRUZ'].map(login))
+    const id = await file(student!)
+    expect((await act(adviser!, id, 'escalate')).status).toBe(200)
+    expect((await act(chair!, id, 'escalate')).status).toBe(200)
+    report(id).involvedUserIds.push('QCU-CHAIR-CS')
+    expect(isEarlierHandler(users().get('QCU-CHAIR-CS')!, report(id))).toBe(false)
+    const before = repo.read().notifications.filter((n) => n.recipientId === 'QCU-CHAIR-CS' && n.recordId === id).length
+    expect((await act(dean!, id, 'milestone')).status).toBe(409)
+    expect((await act(dean!, id, 'recordAction')).status).toBe(200)
+    expect(repo.read().notifications.filter((n) => n.recipientId === 'QCU-CHAIR-CS' && n.recordId === id)).toHaveLength(before)
+    expect((await chair!.get(`/api/pages/P22?id=${id}`)).status).toBe(404)
   })
 
   it('is not an earlier handler for the current office, the student, or an office the case never reached', async () => {
@@ -100,18 +106,18 @@ describe('status timeline for offices the case moved past (issue #30)', () => {
     const u = users()
     expect(isEarlierHandler(u.get('QCU-PROF-CS')!, report(id))).toBe(false)
     expect(isEarlierHandler(u.get('QCU-STU-CS')!, report(id))).toBe(false)
-    expect(isEarlierHandler(u.get('QCU-GUIDANCE')!, report(id))).toBe(false)
-    expect((await (await login('QCU-GUIDANCE')).get(`/api/pages/P22?id=${id}`)).status).toBe(404)
+    expect(isEarlierHandler(u.get('QCU-FAC-PAULA-DELACRUZ')!, report(id))).toBe(false)
+    expect(isEarlierHandler(u.get('QCU-CHAIR-CS')!, report(id))).toBe(false)
     expect((await act(adviser!, id, 'escalate')).status).toBe(200)
     expect(isEarlierHandler(users().get('QCU-PROF-CS')!, report(id))).toBe(true)
   })
 
-  it('leaves the Program Chair and the Dean with the full read-only view after the case moves on', async () => {
+  it('leaves the Program Chair the full read-only view after the case moves on to the Dean, who acts on it', async () => {
     const [student, adviser, chair, dean] = await Promise.all(['QCU-STU-CS', 'QCU-PROF-CS', 'QCU-CHAIR-CS', 'QCU-FAC-PAULA-DELACRUZ'].map(login))
     const id = await file(student!)
-    await act(adviser!, id, 'escalate')
-    await act(chair!, id, 'escalate')
-    await act(dean!, id, 'transfer')
-    for (const overseer of [chair!, dean!]) expect(await view(overseer, id)).toMatchObject({ readOnly: true, narrative: statement.narrative })
+    expect((await act(adviser!, id, 'escalate')).status).toBe(200)
+    expect((await act(chair!, id, 'escalate')).status).toBe(200)
+    expect(await view(chair!, id)).toMatchObject({ readOnly: true, narrative: statement.narrative })
+    expect(await view(dean!, id)).toMatchObject({ readOnly: false, narrative: statement.narrative })
   })
 })

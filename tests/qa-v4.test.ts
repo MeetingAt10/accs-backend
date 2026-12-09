@@ -54,10 +54,12 @@ describe('case queue, status only', () => {
   })
 })
 
-describe('direct chat from Guidance', () => {
+// Guidance was removed on 8 December 2026; the Dean now opens these chats, and CCS Staff have no Messages.
+describe('direct chat from the Dean', () => {
   it('opens for the professor and shows in the inbox', async () => {
-    const guidance = await login('QCU-GUIDANCE')
-    const made = await guidance.post('/api/pages/P11/actions').send({ action: 'createThread', payload: { recipientId: 'QCU-PROF-IT', body: 'Hello.' } })
+    expect((await (await login('QCU-GUIDANCE')).get('/api/pages/P11')).status).toBe(403)
+    const dean = await login('QCU-FAC-PAULA-DELACRUZ')
+    const made = await dean.post('/api/pages/P11/actions').send({ action: 'createThread', payload: { recipientId: 'QCU-PROF-IT', body: 'Hello.' } })
     expect(made.status, JSON.stringify(made.body)).toBe(200)
     const prof = await login('QCU-PROF-IT')
     const threads = (await prof.get('/api/pages/P11')).body.data.threads as { id: string }[]
