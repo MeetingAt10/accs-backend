@@ -6,7 +6,9 @@ import { passwordProblem } from './auth.js'
 
 // The CCS Staff role was removed on 11 November 2026 (#45) and came back limited to the feed, the directory and the own profile.
 // CCS Staff are the college's laboratory staff, not other QCU offices (9 December 2026).
-export const roles = ['student', 'organization', 'professor', 'staff', 'chair', 'dean', 'administrator', 'secretary'] as const
+// Alumni (9 December 2026, the proposal's Alumni portal) are CCS graduates. For now they reach only their own account;
+// the portals they use (directory, surveys, alumni requests, boards, news) add their permissions as each one is built.
+export const roles = ['student', 'organization', 'professor', 'staff', 'chair', 'dean', 'administrator', 'secretary', 'alumni'] as const
 export const roleSchema = z.enum(roles)
 /** Roles removed on 8 December 2026 (Guidance, OSAS, President's Office). Those offices are not in ACCS, not even as CCS Staff. */
 export const retiredRoles: readonly string[] = ['guidance', 'osas', 'president']
@@ -15,14 +17,15 @@ export function currentRoles(stored: readonly string[]): Role[] {
   return [...new Set(stored)].filter((role): role is Role => (roles as readonly string[]).includes(role))
 }
 export type Role = z.infer<typeof roleSchema>
-export const roleLabels: Record<Role, string> = { student: 'Student', organization: 'CCS Student Organization', professor: 'Professor', staff: 'CCS Staff', chair: 'Program Chair', dean: 'Dean', administrator: 'System Admin', secretary: 'CCS Secretary' }
+export const roleLabels: Record<Role, string> = { student: 'Student', organization: 'CCS Student Organization', professor: 'Professor', staff: 'CCS Staff', chair: 'Program Chair', dean: 'Dean', administrator: 'System Admin', secretary: 'CCS Secretary', alumni: 'Alumni' }
 export const programs = ['BSIT', 'BSCS', 'BSIS'] as const
 /** The ways a student can choose to talk about a concern. */
 export const talkModes = ['chat', 'video', 'voice', 'face_to_face'] as const
 export type TalkMode = (typeof talkModes)[number]
 export const userSchema = z.object({ id: z.string(), name: z.string(), email: z.email(), roles: z.array(roleSchema), program: z.string().optional(), section: z.string().optional(), campus: z.string().optional(), office: z.string().optional(), organizationId: z.string().optional(), restrictions: z.array(z.string()), title: z.string(), bio: z.string(), education: z.string(), photo: z.string().optional(), officeHours: z.string(), year: z.number().optional(), irregular: z.boolean().optional(), studentId: z.string().optional(), spaceIds: z.array(z.string()), organizationIds: z.array(z.string()), adviserId: z.string().optional(), active: z.boolean(), username: z.string().optional(), mustChangeCredentials: z.boolean().optional() })
 export type User = z.infer<typeof userSchema>
-export const pageIdSchema = z.string().regex(/^P(0[1-9]|[1-4][0-9]|5[0-4])$/)
+// P01 to P54 are the DOC003 pages; the portals' pages take P55 and up (9 December 2026).
+export const pageIdSchema = z.string().regex(/^P(0[1-9]|[1-9][0-9])$/)
 export const pageQuerySchema = z.object({ id: z.string().max(100).optional(), q: z.string().max(200).optional(), tab: z.string().max(50).optional(), status: z.string().max(50).optional(), program: z.string().max(20).optional(), year: z.string().max(4).optional(), section: z.string().max(20).optional(), clearance: z.enum(['clear','on_hold']).optional(), category: z.string().max(80).optional(), stage: z.string().max(40).optional(), period: z.string().max(40).optional(), from: z.string().max(40).optional(), to: z.string().max(40).optional(), severity: z.enum(['low','medium','high']).optional(), cycle: z.string().max(100).optional(), label: z.string().max(80).optional(), scope: z.string().max(100).optional(), space: z.string().max(100).optional(), priority: z.string().max(30).optional(), type: z.string().max(40).optional(), source: z.string().max(30).optional(), role: roleSchema.optional(), office: z.string().max(100).optional(), view: z.enum(['month','week','list']).optional(), date: z.string().max(40).optional(), layers: z.string().max(200).optional(), sort: z.string().max(40).optional(), received: z.string().max(40).optional(), unread: z.enum(['true','false']).optional(), standing: z.string().max(60).optional(), recipient: z.string().max(100).optional(), hasRestriction: z.enum(['true','false']).optional(), purpose: z.enum(['Case handling', 'Good Moral review', 'Restriction review', 'Program oversight']).optional(), page: z.coerce.number().int().min(1).max(10000).optional(), note: z.string().trim().max(500).optional() }).strict()
 export type PageQuery = z.infer<typeof pageQuerySchema>
 export const jsonObjectSchema = z.record(z.string(), z.json())

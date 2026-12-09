@@ -20,6 +20,14 @@ export class RecordConflict extends Error {
   }
 }
 
+/** The table is not there: it was never deployed, as with a portal table before its infrastructure release. */
+export class TableMissing extends Error {
+  constructor(readonly tables: readonly DomainTable[]) {
+    super(`Table not found: ${tables.join(', ')}.`)
+  }
+}
+const missingTable = (error: unknown) => (error as { name?: string }).name === 'ResourceNotFoundException'
+
 export interface RecordStore {
   /** Every record of a collection, in ID order. Reads are strongly consistent, so a write by any instance shows at once. */
   list(table: DomainTable, collection: string): Promise<StoredRecord[]>
@@ -47,7 +55,7 @@ export function createDynamoRecordStore(tableOf: (table: DomainTable) => string,
           ExpressionAttributeValues: { ':pk': s(`STATE#${collection}`) },
           ConsistentRead: true,
           ExclusiveStartKey,
-        }))
+        })).catch((error: unknown) => { throw missingTable(error) ? new TableMissing([table]) : error })
         for (const item of page.Items ?? []) {
           records.push({ id: item.SK?.S ?? '', version: Number(item.version?.N ?? 0), data: item.deleted?.BOOL ? undefined : item.data?.S })
         }
@@ -80,6 +88,7 @@ export function createDynamoRecordStore(tableOf: (table: DomainTable) => string,
         }))
       } catch (error) {
         if (isConflict(error)) throw new RecordConflict()
+        if (missingTable(error)) throw new TableMissing([...new Set(writes.map((write) => write.table))])
         throw error
       }
     },

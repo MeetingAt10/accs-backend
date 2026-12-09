@@ -21,6 +21,7 @@ import { createThrottleStore, type ThrottleStore } from './throttle.js'
 import { createSessionStore, isWellFormedToken, newSessionToken, sessionIdOf, sessionPolicy, sessionState, type SessionStore } from './sessions.js'
 import { demoUserIds, isSampleAddress, rosterUserIds, type Repository } from './store.js'
 import { recordException, requestTelemetry } from './telemetry.js'
+import { runDailyJob, type DailyResult } from './jobs.js'
 import { currentAccountId, formerAccountIds } from './renames.js'
 
 export function createApp(repository:Repository=createRepository({nodeEnv:env.NODE_ENV,tableName}),options:{authStore?:AuthStore;sessionStore?:SessionStore;resetStore?:ResetStore;throttleStore?:ThrottleStore;mailer?:InviteMailer;resetMailer?:ResetCodeMailer;concernMailer?:NewConcernMailer;materialStorage?:MaterialStorage;mediaSigner?:MediaSigner;stack?:Stack}={}){
@@ -230,8 +231,13 @@ export function createApp(repository:Repository=createRepository({nodeEnv:env.NO
     // body-parser errors carry their own 4xx status (for example 413 for a body over the 128 KB limit).
     const status=(error as {status?:unknown}).status;if(typeof status==='number'&&status>=400&&status<500)return send(res,errorResponseSchema,{error:status===413?'The request is too large.':'The request could not be read.',code:'VALIDATION_ERROR'},status)
     logUnexpected(req,error);send(res,errorResponseSchema,{error:'The request could not be completed.',code:'INTERNAL_ERROR'},500)}
-  app.use(errors);return app
+  app.use(errors)
+  // The daily scheduled job (src/jobs.ts) runs on this app's repository, with the accounts laid over it first.
+  const runDaily:RunDaily=async(now?:Date)=>{await syncUsers();return runDailyJob(repository,now)}
+  app.locals.runDaily=runDaily
+  return app
 }
+export type RunDaily=(now?:Date)=>Promise<DailyResult>
 export const app=createApp()
 
 /**

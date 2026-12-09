@@ -37,7 +37,8 @@ describe('A1: the role sets of D1', () => {
     const key = (set: string[]) => [...set].sort().join('+')
     const sets = roles.flatMap((role, at) => [[role], ...roles.slice(at + 1).map((other) => [role, other])])
     const accepted = sets.filter((set) => !rolesProblem(set) && !rolesProblem([...set].reverse())).map(key).sort()
-    expect(accepted).toEqual(['administrator', 'chair+professor', 'dean+professor', 'organization', 'professor', 'secretary', 'staff', 'student', 'organization+student'].sort())
+    // Alumni (9 December 2026) is a single-role account too.
+    expect(accepted).toEqual(['administrator', 'alumni', 'chair+professor', 'dean+professor', 'organization', 'professor', 'secretary', 'staff', 'student', 'organization+student'].sort())
   })
 
   it('names the reason in words', () => {
