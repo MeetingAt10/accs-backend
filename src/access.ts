@@ -27,7 +27,7 @@ export const permissionRoles: Record<string, Role[]> = {
   // organizations and faculty borrow. Alumni do not.
   'lab.manage': ['staff'], 'lab.borrow': ['student','organization','professor','chair','dean','secretary'],
   // The alumni portal (9 December 2026): the directory, the tracer survey, and marking graduates.
-  'alumni.directory': ['alumni','professor','chair','dean','secretary'], 'alumni.manage': ['dean','secretary'],
+  'alumni.directory': ['alumni','professor','chair','dean','secretary'], 'alumni.manage': ['chair','dean','secretary'],
   'tracer.answer': ['alumni'], 'tracer.manage': ['dean','secretary'],
 }
 

@@ -11,7 +11,7 @@ import { standardTracerQuestions, type AlumniProfile, type Database, type Reposi
  *   profile there and chooses whether the directory lists them and shows their email.
  * - P59 Tracer survey: the Dean or the CCS Secretary opens a round for some batches; those alumni answer while it is
  *   open. Results are counts by question, filtered by program and batch, with no names.
- * - P60 Graduates: the Dean or the Secretary marks students as graduates, which makes their accounts single-role alumni
+ * - P60 Graduates: the Dean, the Secretary or a Program Chair (own program only) marks students as graduates, which makes their accounts single-role alumni
  *   accounts (saved to the auth store after the change commits), and can undo a mistaken mark.
  */
 export const directoryPageId = 'P58'
@@ -71,6 +71,8 @@ const done = (pageId: string, user: User, data: Record<string, unknown>) =>
 const find = <T extends { id: string }>(items: T[], id: string | undefined) => { const item = items.find((entry) => entry.id === id); if (!item) throw unavailable(); return item }
 const contains = (q: string | undefined, ...texts: (string | undefined)[]) => !q || texts.some((t) => t?.toLowerCase().includes(q.trim().toLowerCase()))
 const manages = (user: User) => hasPermission(user, 'tracer.manage')
+/** The program whose graduates someone marks: a Program Chair marks their own program's (9 December 2026); the Dean and the Secretary mark every program's. */
+const markingProgram = (user: User) => hasRole(user, 'dean', 'secretary') ? undefined : hasRole(user, 'chair') ? user.program ?? '' : undefined
 /** A round alumni can still answer: open, and today is on or before its closing date. */
 const answerable = (round: TracerRound, today: string) => round.status === 'open' && today <= round.closesOn
 const eligible = (db: Database, round: TracerRound) => db.alumniProfiles.filter((p) => round.batches.includes(p.batch) && db.users.some((u) => u.id === p.id && u.active && hasRole(u, 'alumni')))
@@ -131,16 +133,18 @@ export function alumniPage(repo: Repository, user: User, pageId: string, query: 
       const view = (round: TracerRound) => ({ id: round.id, title: round.title, closesOn: round.closesOn, questions: round.questions, answerable: answerable(round, today), answers: db.tracerResponses.find((r) => r.roundId === round.id && r.alumnusId === user.id)?.answers ?? null })
       return done(pageId, user, { rounds: rounds.filter((r) => answerable(r, today) || db.tracerResponses.some((x) => x.roundId === r.id && x.alumnusId === user.id)).sort((a, b) => b.at.localeCompare(a.at)).map(view) })
     }
-    // P60: students to mark, and the graduates already marked.
+    // P60: students to mark, and the graduates already marked. A Program Chair sees their own program only.
+    const own = markingProgram(user)
+    if (own !== undefined) query = { ...query, program: own }
     const year = query.year ? Number(query.year) : undefined
     const students = db.users.filter((u) => u.active && hasRole(u, 'student') && (!query.program || u.program === query.program) && (year === undefined || u.year === year) && (!query.section || u.section === query.section) && contains(query.q, u.name, u.studentId, u.id))
       .sort((a, b) => (a.program ?? '').localeCompare(b.program ?? '') || (b.year ?? 0) - (a.year ?? 0) || (a.section ?? '').localeCompare(b.section ?? '') || a.name.localeCompare(b.name))
-    const graduates = [...db.alumniProfiles].sort((a, b) => b.markedAt.localeCompare(a.markedAt)).slice(0, 100).map((p) => ({
+    const graduates = db.alumniProfiles.filter((p) => own === undefined || p.program === own).sort((a, b) => b.markedAt.localeCompare(a.markedAt)).slice(0, 100).map((p) => ({
       ...directoryEntry(db, p), graduatedOn: p.graduatedOn, markedAt: p.markedAt, markedBy: db.users.find((u) => u.id === p.markedBy)?.name ?? 'Former account', listed: p.listed,
     }))
     return done(pageId, user, {
       students: students.slice(0, 300).map((u) => ({ id: u.id, name: u.name, studentId: u.studentId, program: u.program, year: u.year, section: u.section, campus: u.campus, representative: hasRole(u, 'organization') })),
-      totalStudents: students.length, graduates, programs: [...programs], thisYear: Number(today.slice(0, 4)), today,
+      totalStudents: students.length, graduates, programs: own === undefined ? [...programs] : [own], thisYear: Number(today.slice(0, 4)), today,
     })
   }, reads)
 }
@@ -165,7 +169,7 @@ function runAlumniAction(unit: UnitOfWork, user: User, pageId: string, request: 
       const p = schemas.saveAlumniProfile.parse(request.payload)
       const profile = db.alumniProfiles.find((x) => x.id === user.id)
       // An alumnus added on the administrator's pages has no profile yet: the first save makes one, with no batch known.
-      if (!profile) throw conflict('Your graduation details are not on file yet. Ask the CCS Secretary to add you as a graduate.')
+      if (!profile) throw conflict('Your graduation details are not on file yet. Ask your Program Chair or the CCS Secretary to add you as a graduate.')
       const { employment, jobTitle, employer, field, location, headline, listed, shareEmail } = p
       Object.assign(profile, { employment, jobTitle, employer, field, location, headline, listed, shareEmail, updatedAt: at })
       for (const key of ['employment', 'jobTitle', 'employer', 'field', 'location', 'headline'] as const) if (profile[key] === undefined) delete profile[key]
@@ -249,6 +253,8 @@ function runAlumniAction(unit: UnitOfWork, user: User, pageId: string, request: 
       const ids = [...new Set(p.studentIds)]
       const accounts = ids.map((id) => db.users.find((u) => u.id === id))
       if (accounts.some((account) => !account?.active || !hasRole(account, 'student'))) throw conflict('Some of the chosen accounts are not active students. Refresh the list and choose again.')
+      const own = markingProgram(user)
+      if (own !== undefined && accounts.some((account) => account!.program !== own)) throw new ApiError(403, `You mark graduates of ${own || 'your program'} only.`, 'FORBIDDEN')
       const representatives = accounts.filter((account) => hasRole(account!, 'organization'))
       if (representatives.length) throw conflict(`${representatives.map((a) => a!.name).join(', ')} ${representatives.length === 1 ? 'represents' : 'represent'} a student organization. Pass the representative role to another student first.`)
       const changes: GraduateChange[] = []
@@ -268,6 +274,8 @@ function runAlumniAction(unit: UnitOfWork, user: User, pageId: string, request: 
     case 'restoreStudent': {
       if (!hasPermission(user, 'alumni.manage')) throw deny()
       const profile = find(db.alumniProfiles, request.recordId)
+      const own = markingProgram(user)
+      if (own !== undefined && profile.program !== own) throw unavailable()
       const account = db.users.find((u) => u.id === profile.id)
       if (!account || !hasRole(account, 'alumni')) throw conflict('This account is no longer an alumni account.')
       const reason = typeof request.reason === 'string' ? request.reason.trim() : ''
