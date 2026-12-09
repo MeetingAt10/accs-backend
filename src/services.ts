@@ -8,6 +8,7 @@ import { ulid } from './ids.js'
 import { appointmentCategories, appointmentProblem, concernFollowUp, purposeOf, type AppointmentChoice } from './appointments.js'
 import { isRealDate, reactionKinds, type ReactionKind, loadRowSchema, materialUploadSchema, messageUploadSchema, actionPayloads, announcementPriorities, postLabels, programs, roleLabels, roles, type ActionRequest, type PageQuery, type User } from './schemas.js'
 import { refineAnswer, type AssistantReply } from './assistant-ai.js'
+import { archiveAction, archivePage, archivePageId, isArchiveAction } from './archive.js'
 import { allowedPages, ownOrganizationId, roleHas, lockedPermissions, setApprovedOverrides, canActCase, earlierConsent, canAudience, canReadCase, isEarlierHandler, overseesCase, canCountCase, canFacultyResult, canPage, canPublish, canReach, canSpace, canStudentRecord, canThread, canViewCase, hasPermission, hasRole, isOrganizationMember, pageTitles, permissionRoles, permissions, scopeLabel } from './access.js'
 import { consentWording } from './consent.js'
 import { route, rosterFor } from './escalation/engine.js'
@@ -275,7 +276,7 @@ function programResultCriteria(db:Database,program?:string,cycleId?:string) {
     }
   })
 }
-function audit(repo:UnitOfWork,user:User,action:string,module:string,reference:string,purpose?:string,reason?:string) { const entry={id:repo.nextId('AUDIT'),at:now(),actorId:user.id,action,module,reference,result:'Recorded',...(purpose?{purpose}:{}),...(reason?{reason}:{})};repo.read().audit.push(entry);return entry }
+export function audit(repo:UnitOfWork,user:User,action:string,module:string,reference:string,purpose?:string,reason?:string) { const entry={id:repo.nextId('AUDIT'),at:now(),actorId:user.id,action,module,reference,result:'Recorded',...(purpose?{purpose}:{}),...(reason?{reason}:{})};repo.read().audit.push(entry);return entry }
 // Categories nobody can mute: a person always hears about their own concern (decided 2026-11-10).
 // Report, Case and Evaluation updates cannot be muted (baseline chapter 8; case and evaluation added for #42). A mute
 // saved before a category became required is ignored.
@@ -670,6 +671,8 @@ export function search(repo:Repository,user:User,q:string){
 }
 // P34 records every opening of a student record in the audit trail, so that one read has to commit.
 export function getPage(repo:Repository,user:User,pageId:string,query:PageQuery={}) {
+  // The Capstone Archive loads only its own table (archive.ts).
+  if(pageId===archivePageId)return archivePage(repo,user,query)
   const work=(unit:UnitOfWork)=>readPage(unit,user,pageId,query)
   // P22 commits too, only to stamp the first opening by a handling office (the Read step); nothing changes after that.
   return pageId==='P34'||pageId==='P22'?repo.transact(work):repo.view(work)
@@ -1232,6 +1235,7 @@ export type OutgoingMail = { kind: 'newConcern'; userId: string; to: string; nam
 /** Work done once an action has committed: emails, and stored files to delete (#44). */
 export type AfterCommit = OutgoingMail | { kind: 'deleteFile'; key: string }
 export async function performAction(repo:Repository,user:User,pageId:string,request:ActionRequest,saveAccount?:(change:AccountChange)=>Promise<void>,saveProfile?:(id:string,change:ProfileChange)=>Promise<void>,sendMail?:(work:AfterCommit[])=>Promise<void>,files?:MaterialStorage){
+  if(isArchiveAction(request.action))return archiveAction(repo,user,pageId,request,files)
   // Page access first, so a request this page refuses copies no files; a refused or failed action removes its copies.
   if(fileActions.includes(request.action)&&(!canPage(user,pageId)||!actionPages[request.action]?.includes(pageId)))throw deny()
   const fileKeys=fileActions.includes(request.action)?await checkMessageFiles(repo,user,request,files):new Map<string,string>()

@@ -88,13 +88,13 @@ describe('the Alumni role', () => {
 })
 
 describe('portal page IDs', () => {
-  it('accepts P55 to P99 for the portals, and refuses a page no permission opens', async () => {
+  it('accepts P55 to P99 for the portals, and refuses a page no permission opens (P56, not built yet)', async () => {
     for (const id of ['P01', 'P54', 'P55', 'P99']) expect([id, pageIdSchema.safeParse(id).success]).toEqual([id, true])
     for (const id of ['P00', 'P100', 'P5', 'p55']) expect([id, pageIdSchema.safeParse(id).success]).toEqual([id, false])
     const app = createApp(createMemoryRepository())
     const agent = request.agent(app)
     expect((await agent.post('/api/auth/sign-in').send({ emailOrId: 'QCU-STU-IT-A', password: seedPassword })).status).toBe(200)
-    expect((await agent.get('/api/pages/P55')).status).toBe(403)
+    expect((await agent.get('/api/pages/P56')).status).toBe(403)
   })
 })
 

@@ -39,6 +39,8 @@ export const persisted: Record<Collection, DomainTable> = {
   permissionOverrides: 'ccs_identity',
   // Profile photos (#85): one small image per person, kept apart from the auth store that every request loads.
   photos: 'ccs_identity',
+  // The Capstone Archive (proposal Phase 2). Only the archive's page and file routes name it.
+  papers: 'ccs_archive',
 }
 const stored = Object.keys(persisted) as Collection[]
 /**

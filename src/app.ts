@@ -21,6 +21,7 @@ import { createThrottleStore, type ThrottleStore } from './throttle.js'
 import { createSessionStore, isWellFormedToken, newSessionToken, sessionIdOf, sessionPolicy, sessionState, type SessionStore } from './sessions.js'
 import { demoUserIds, isSampleAddress, rosterUserIds, type Repository } from './store.js'
 import { recordException, requestTelemetry } from './telemetry.js'
+import { completePaperUpload, paperFileUrl, startPaperUpload } from './archive.js'
 import { runDailyJob, type DailyResult } from './jobs.js'
 import { currentAccountId, formerAccountIds } from './renames.js'
 
@@ -208,6 +209,10 @@ export function createApp(repository:Repository=createRepository({nodeEnv:env.NO
   app.post('/api/materials/uploads',async(req,res)=>{send(res,actionResponseSchema,{ok:true,message:'Upload the file to the address given, then confirm it.',record:await startMaterialUpload(repository,res.locals.user as User,req.body,materialStorage)})})
   app.post('/api/materials/:id/complete',async(req,res)=>{emptyBodySchema.parse(req.body??{});send(res,actionResponseSchema,{ok:true,message:'Material added.',record:await completeMaterialUpload(repository,res.locals.user as User,materialId.parse(req.params.id),materialStorage)})})
   app.get('/api/materials/:id/file',async(req,res)=>{res.redirect(302,await materialDownloadUrl(repository,res.locals.user as User,materialId.parse(req.params.id),materialStorage))})
+  // Capstone Archive PDFs (archive.ts): the same signed upload and confirmation, and a link only for those who may open the PDF.
+  app.post('/api/archive/papers/:id/upload',async(req,res)=>{send(res,actionResponseSchema,{ok:true,message:'Upload the PDF to the address given, then confirm it.',record:await startPaperUpload(repository,res.locals.user as User,materialId.parse(req.params.id),req.body,materialStorage)})})
+  app.post('/api/archive/papers/:id/upload/complete',async(req,res)=>{emptyBodySchema.parse(req.body??{});send(res,actionResponseSchema,{ok:true,message:'PDF added.',record:await completePaperUpload(repository,res.locals.user as User,materialId.parse(req.params.id),materialStorage)})})
+  app.get('/api/archive/papers/:id/file',async(req,res)=>{res.redirect(302,await paperFileUrl(repository,res.locals.user as User,materialId.parse(req.params.id),req.query.inline==='1',materialStorage))})
   // Files in Messages: a signed upload straight to S3; the message is checked against the stored file when it is sent.
   // Files for posts use the same upload; /api/uploads is the general name and also takes MP4 and WebM videos.
   app.post('/api/uploads',async(req,res)=>{send(res,actionResponseSchema,{ok:true,message:'Upload the file to the address given, then save.',record:await startMessageUpload(res.locals.user as User,req.body,materialStorage,true)})})

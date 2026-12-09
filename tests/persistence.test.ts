@@ -3,12 +3,15 @@ import { describe, expect, it } from 'vitest'
 
 import { createApp } from '../src/app.js'
 import type { DomainTable } from '../src/env.js'
-import { createRecordRepository, createRepository, persisted } from '../src/persist.js'
+import { createRecordRepository, createRepository, defaultCollections, persisted } from '../src/persist.js'
 import { createDynamoRecordStore, createMemoryRecordStore, RecordConflict, writeLimit, type RecordStore, type RecordWrite } from '../src/records.js'
 import { ApiError } from '../src/services.js'
 import { createMemorySessionStore } from '../src/sessions.js'
 import { seed, type Database, type Notification } from '../src/store.js'
 import { concernChoices, signIn, setUpAuthStore } from './helpers.js'
+
+// Every stored collection, the portal ones included: a unit of work that names none leaves those out.
+const everything = Object.keys(persisted) as (keyof typeof persisted)[]
 
 const tick = () => new Promise((resolve) => setImmediate(resolve))
 const at = '2026-11-05T02:00:00.000Z'
@@ -182,7 +185,7 @@ describe('the record repository', () => {
 
   it('rolls back every change when the work throws, and writes nothing', async () => {
     const { store, repo } = fresh()
-    const before = await repo.view((unit) => structuredClone(unit.read()))
+    const before = await repo.view((unit) => structuredClone(unit.read()), everything)
     await expect(repo.transact((unit) => {
       const db = unit.read()
       unit.nextId('TODO')
@@ -194,15 +197,15 @@ describe('the record repository', () => {
       throw new Error('boom')
     })).rejects.toThrow('boom')
     expect(store.all()).toEqual([])
-    expect(await repo.view((unit) => unit.read())).toEqual(before)
+    expect(await repo.view((unit) => unit.read(), everything)).toEqual(before)
   })
 
   it('discards what a view changes and refuses to allocate IDs in one', async () => {
     const { store, repo } = fresh()
-    const before = await repo.view((unit) => structuredClone(unit.read()))
+    const before = await repo.view((unit) => structuredClone(unit.read()), everything)
     await repo.view((unit) => { unit.read().users[0]!.name = 'Changed in a view'; unit.read().posts = []; unit.read().slots = [] })
     expect(store.all()).toEqual([])
-    expect(await repo.view((unit) => unit.read())).toEqual(before)
+    expect(await repo.view((unit) => unit.read(), everything)).toEqual(before)
     await expect(repo.view((unit) => unit.nextId('TODO'))).rejects.toThrow('read-only')
     const user = await repo.view((unit) => unit.read().users[0]!)
     user.roles.push('administrator')
@@ -311,7 +314,9 @@ describe('the record repository', () => {
     await expect(repo.view((unit) => unit.read().reports, ['audit'])).rejects.toThrow('reports collection was not loaded')
     await expect(repo.transact((unit) => unit.read().slots, [])).rejects.toThrow('slots collection was not loaded')
     await repo.view((unit) => unit.read().reports)
-    expect(spy.lists.slice(-Object.keys(persisted).length).sort()).toEqual(Object.entries(persisted).map(([name, table]) => `${table}/${name}`).sort())
+    // Naming none loads every collection but the portal ones (the Capstone Archive's papers among them).
+    expect(spy.lists.slice(-defaultCollections.length).sort()).toEqual(defaultCollections.map((name) => `${persisted[name]}/${name}`).sort())
+    expect(spy.lists).not.toContain('ccs_archive/papers')
   })
 
   it('takes turns when transactions arrive together, so none of them is lost', async () => {
