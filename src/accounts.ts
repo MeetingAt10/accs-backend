@@ -140,7 +140,7 @@ export function applyAccounts(db: Database, accounts: User[]) {
     for (const space of db.spaces) {
       const joined = account.spaceIds.includes(space.id)
       // A student moved to another section leaves the old section's spaces.
-      if (!joined && account.roles.includes('student') && members.get(space.id)!.delete(account.id)) space.studentIds = space.studentIds.filter((id) => id !== account.id)
+      if (!joined && (account.roles.includes('student') || account.roles.includes('alumni')) && members.get(space.id)!.delete(account.id)) space.studentIds = space.studentIds.filter((id) => id !== account.id)
       if (!joined || members.get(space.id)!.has(account.id)) continue
       space.studentIds.push(account.id)
       members.get(space.id)!.add(account.id)
@@ -205,6 +205,33 @@ export async function saveAccountChange(authStore: AuthStore, users: User[], spa
     if (program || section || year) moveSpaces(record, spaces)
     // Advisers go by year level, so a student who moved up has the adviser of the new year.
     if (year) refreshAdvisers(data, accounts)
+  })
+}
+
+/**
+ * A graduate's account change from the alumni portal: `to: 'alumni'` makes a student account a single-role alumni account
+ * and clears what only students have; `to: 'student'` undoes a mistaken mark with the section and year it had.
+ */
+export type GraduateChange = { id: string; to: 'alumni' } | { id: string; to: 'student'; section?: string; year?: number; irregular?: boolean }
+export async function saveGraduates(authStore: AuthStore, users: User[], spaces: SpaceKey[], changes: GraduateChange[]) {
+  if (!changes.length) return
+  await authStore.update((data) => {
+    const accounts = merged(users, data)
+    for (const change of changes) {
+      const record = edit(data, accounts, change.id)
+      if (change.to === 'alumni') {
+        record.roles = ['alumni']
+        record.spaceIds = []
+        delete record.section; delete record.year; delete record.irregular; delete record.adviserId
+      } else {
+        record.roles = ['student']
+        if (change.section) record.section = change.section
+        if (change.year) record.year = change.year
+        if (change.irregular !== undefined) record.irregular = change.irregular
+        moveSpaces(record, spaces)
+      }
+    }
+    if (changes.some((change) => change.to === 'student')) refreshAdvisers(data, accounts)
   })
 }
 

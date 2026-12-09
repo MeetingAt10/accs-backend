@@ -120,7 +120,7 @@ export type Audit = { id: string; at: string; actorId: string; action: string; m
 export type Moderation = { id: string; itemType: 'post' | 'comment' | 'message'; itemId: string; parentId: string; authorId: string; reporterId?: string; source: 'Filter' | 'User'; reason: string; excerpt: string; status: string; at: string; history: { at: string; actorId: string; decision: string; reason: string }[] }
 export type Database = {
   users: User[]; spaces: Space[]; organizations: Organization[]; posts: Post[]; threads: Thread[]; slots: Slot[]; consultations: Consultation[]; reports: Report[]; drafts: Record<string, Record<string, unknown>>; todos: { id: string; ownerId: string; title: string; date: string; done: boolean }[];
-  events: Event[]; cycles: Cycle[]; assignments: Assignment[]; restrictions: Restriction[]; referrals: Referral[]; strikes: Strike[]; strikeSettlements: StrikeSettlement[]; materials: Material[]; papers: Paper[]; equipment: Equipment[]; loans: Loan[]; loadSchedules: LoadEntry[]; offenses: { id: string; studentId: string; level: number; summary: string; decisionReference: string; actorRole: string; at: string; status: string }[]; goodMoral: { studentId: string; status: string; decisionSource: string; notes: string; actorId: string; at: string }[]; clusters: { id: string; program: string; title: string; reportIds: string[]; similarity: number; supporting: string; dissenting: string; phrases: string[]; status: string; history: { at: string; actorId: string; decision: string; reason: string }[] }[]; notifications: Notification[]; audit: Audit[]; moderation: Moderation[]; photos: Record<string, string>; settings: Record<string, { theme: string; density: string; priorities: Record<string, string> }>; permissionOverrides: Record<string, PermissionOverride | boolean>; telemetry: { id: string; at: string; category: string; durationMs: number; success: boolean }[]; followUps: { id: string; facultyId: string; actorId: string; note: string; at: string }[];
+  events: Event[]; cycles: Cycle[]; assignments: Assignment[]; restrictions: Restriction[]; referrals: Referral[]; strikes: Strike[]; strikeSettlements: StrikeSettlement[]; materials: Material[]; papers: Paper[]; equipment: Equipment[]; loans: Loan[]; alumniProfiles: AlumniProfile[]; tracerRounds: TracerRound[]; tracerResponses: TracerResponse[]; loadSchedules: LoadEntry[]; offenses: { id: string; studentId: string; level: number; summary: string; decisionReference: string; actorRole: string; at: string; status: string }[]; goodMoral: { studentId: string; status: string; decisionSource: string; notes: string; actorId: string; at: string }[]; clusters: { id: string; program: string; title: string; reportIds: string[]; similarity: number; supporting: string; dissenting: string; phrases: string[]; status: string; history: { at: string; actorId: string; decision: string; reason: string }[] }[]; notifications: Notification[]; audit: Audit[]; moderation: Moderation[]; photos: Record<string, string>; settings: Record<string, { theme: string; density: string; priorities: Record<string, string> }>; permissionOverrides: Record<string, PermissionOverride | boolean>; telemetry: { id: string; at: string; category: string; durationMs: number; success: boolean }[]; followUps: { id: string; facultyId: string; actorId: string; note: string; at: string }[];
 }
 /** What domain rules see while they run. They stay synchronous, so one unit of work is never interleaved with another. */
 export interface UnitOfWork { read(): Database; nextId(prefix: string): string }
@@ -171,6 +171,25 @@ export type Loan = { id: string; equipmentId: string; borrowerId: string; purpos
   /** The campus date of the last due or overdue reminder, so the daily job sends at most one a day. */
   remindedOn?: string }
 /**
+ * The alumni portal (9 December 2026). A profile is created when the CCS Secretary or the Dean marks a student as a
+ * graduate; its ID is the alumnus's account ID. `former` keeps what the student account had, so a mistaken mark can be
+ * undone. The alumnus fills in the rest and chooses whether the directory lists them and shows their email.
+ */
+export type AlumniProfile = {
+  id: string; batch: number; program: string; graduatedOn: string; markedBy: string; markedAt: string
+  former: { section?: string; year?: number; irregular?: boolean }
+  employment?: string; jobTitle?: string; employer?: string; field?: string; location?: string; headline?: string
+  listed: boolean; shareEmail: boolean; updatedAt: string
+}
+export type TracerQuestion = { id: string; label: string; kind: 'choice' | 'text'; options?: string[]; required: boolean }
+/** A tracer survey round for some graduating batches. Alumni answer while it is open and on or before `closesOn`. */
+export type TracerRound = {
+  id: string; title: string; batches: number[]; closesOn: string; status: 'draft' | 'open' | 'closed'
+  questions: TracerQuestion[]; createdBy: string; at: string; updatedAt: string; openedAt?: string
+}
+/** One alumnus's answers to a round. Program and batch are copied in, so results stay grouped if the profile changes. */
+export type TracerResponse = { id: string; roundId: string; alumnusId: string; program: string; batch: number; answers: Record<string, string>; at: string; updatedAt: string }
+/**
  * A permission change for one role ("role:permission"), decided 20 November 2026: proposed by someone who manages roles,
  * approved or rejected by the Secretary (or the administrator, for the Secretary's own requests). `approved` is the value
  * in force; a new proposal waits beside it. A bare boolean is a proposal stored before approvals existed.
@@ -180,7 +199,7 @@ export type PermissionOverride = {
   proposal?: { allowed: boolean; by: string; at: string; reason?: string }
   decisions: { at: string; by: string; decision: 'Approved' | 'Rejected'; allowed: boolean; reason?: string }[]
 }
-export type Collection = 'reports' | 'consultations' | 'slots' | 'threads' | 'notifications' | 'audit' | 'posts' | 'moderation' | 'drafts' | 'events' | 'todos' | 'cycles' | 'assignments' | 'followUps' | 'restrictions' | 'referrals' | 'strikes' | 'strikeSettlements' | 'materials' | 'loadSchedules' | 'goodMoral' | 'clusters' | 'settings' | 'photos' | 'permissionOverrides' | 'telemetry' | 'organizations' | 'papers' | 'equipment' | 'loans'
+export type Collection = 'reports' | 'consultations' | 'slots' | 'threads' | 'notifications' | 'audit' | 'posts' | 'moderation' | 'drafts' | 'events' | 'todos' | 'cycles' | 'assignments' | 'followUps' | 'restrictions' | 'referrals' | 'strikes' | 'strikeSettlements' | 'materials' | 'loadSchedules' | 'goodMoral' | 'clusters' | 'settings' | 'photos' | 'permissionOverrides' | 'telemetry' | 'organizations' | 'papers' | 'equipment' | 'loans' | 'alumniProfiles' | 'tracerRounds' | 'tracerResponses'
 /**
  * The storage boundary. A backend does its I/O around the work: it loads, runs the work, then commits.
  * - `view`: read-only. Anything the work changes is discarded, and what it returns is detached from the store.
@@ -240,6 +259,34 @@ export const forumStudents: User[] = [
   // evaluations and consultations below. Login-only like the others. Section A is assumed; the subjects are his 1st semester load.
   user(kennyId, 'John Kenny Reyes', ['student'], { campus: 'SB', program: 'BSIT', section: 'A', year: 4, adviserId: 'QCU-PROF-IT', spaceIds: ['SUBJECT-IT4-AL102', 'SUBJECT-IT4-CAP101', 'SUBJECT-IT4-IAS102', 'SUBJECT-IT4-PRC101'] }),
 ]
+/** The questions a new tracer round starts with. The Dean or the Secretary can change them before opening the round. */
+export function standardTracerQuestions(): TracerQuestion[] {
+  const choice = (id: string, label: string, options: string[]): TracerQuestion => ({ id, label, kind: 'choice', options, required: true })
+  const open = (id: string, label: string): TracerQuestion => ({ id, label, kind: 'text', required: false })
+  return [
+    choice('employment', 'What is your work status now?', ['Employed full-time', 'Employed part-time', 'Self-employed or freelance', 'Not employed, looking for work', 'Not employed, not looking', 'Taking further studies']),
+    choice('firstJob', 'How long after graduating did you get your first job?', ['Before graduating', 'Less than 3 months', '3 to 6 months', '6 to 12 months', 'More than a year', 'No job yet']),
+    choice('related', 'Is your work related to your program?', ['Yes, closely', 'Somewhat', 'No', 'Not working']),
+    choice('sector', 'Where do you work?', ['Private company', 'Government', 'Own business', 'Abroad', 'Not working']),
+    open('jobTitle', 'What is your job title?'),
+    open('skills', 'Which skills from CCS helped you most at work?'),
+    open('suggestion', 'What should CCS add or change in its programs?'),
+  ]
+}
+/** Made-up alumni profiles, an open tracer round and one answer, for the alumni portal demo. */
+function demoAlumni(): Pick<Database, 'alumniProfiles' | 'tracerRounds' | 'tracerResponses'> {
+  const at = '2026-07-01T01:00:00.000Z'
+  const profile = (id: string, batch: number, program: string, extra: Partial<AlumniProfile>): AlumniProfile => ({ id, batch, program, graduatedOn: `${batch}-06-20`, markedBy: 'CCS-DEAN', markedAt: at, former: { year: 4 }, listed: true, shareEmail: false, updatedAt: at, ...extra })
+  return {
+    alumniProfiles: [
+      profile('QCU-ALUMNI-IT', 2025, 'BSIT', { employment: 'Employed full-time', jobTitle: 'Junior web developer', employer: 'Sample Software Studio', field: 'Web development', location: 'Quezon City', headline: 'Building school and clinic web apps.', shareEmail: true }),
+      profile('QCU-ALUMNI-CS', 2024, 'BSCS', { employment: 'Taking further studies', field: 'Machine learning', location: 'Manila', headline: 'Taking a master\'s degree in computer science.' }),
+      profile('QCU-ALUMNI-IS', 2025, 'BSIS', { employment: 'Employed full-time', jobTitle: 'IT support analyst', employer: 'Sample Logistics Inc.', field: 'IT support', listed: false }),
+    ],
+    tracerRounds: [{ id: 'TRACER-0101', title: 'Graduate tracer study 2026', batches: [2024, 2025], closesOn: '2027-01-31', status: 'open', questions: standardTracerQuestions(), createdBy: 'CCS-DEAN', at, updatedAt: at, openedAt: at }],
+    tracerResponses: [{ id: 'TRACE-0101', roundId: 'TRACER-0101', alumnusId: 'QCU-ALUMNI-CS', program: 'BSCS', batch: 2024, answers: { employment: 'Taking further studies', firstJob: 'No job yet', related: 'Not working', sector: 'Not working', suggestion: 'More machine learning electives.' }, at, updatedAt: at }],
+  }
+}
 /** Made-up laboratory equipment in every state, for the Lab Equipment demo. */
 function demoEquipment(): Equipment[] {
   const at = '2026-08-01T01:00:00.000Z'
@@ -317,6 +364,8 @@ export function seed(includeRoster = seedRoster): Database {
     user('CCS-LAB-STAFF', 'Demo Laboratory Staff', ['staff'], { office: 'CCS Computer Laboratory', title: 'CCS laboratory staff', officeHours: 'Weekdays, 8:00 AM to 5:00 PM, CCS Computer Laboratory' }),
     // A made-up graduate, to try the alumni portals (9 December 2026).
     user('QCU-ALUMNI-IT', 'Demo Alumnus Juliet', ['alumni'], { campus: 'SB', program: 'BSIT', title: 'BSIT graduate, class of 2025', bio: 'Demo alumni account.' }),
+    user('QCU-ALUMNI-CS', 'Demo Alumna Kilo', ['alumni'], { campus: 'SB', program: 'BSCS', title: 'BSCS graduate, class of 2024', bio: 'Demo alumni account.' }),
+    user('QCU-ALUMNI-IS', 'Demo Alumnus Lima', ['alumni'], { campus: 'SB', program: 'BSIS', title: 'BSIS graduate, class of 2025', bio: 'Demo alumni account.' }),
     // Inactive until the Dean activates it. The email is a placeholder: activation can replace it.
     user('QCU-SECRETARY', 'CCS Secretary', ['secretary'], { active: false, email: 'secretary@example.invalid', office: 'CCS Office', title: 'CCS secretary', officeHours: 'Monday to Friday, 8:00 AM to 5:00 PM' }),
     ...forumStudents,
@@ -588,6 +637,7 @@ export function seed(includeRoster = seedRoster): Database {
     papers: demoPapers(),
     equipment: demoEquipment(),
     loans: demoLoans(),
+    ...demoAlumni(),
     loadSchedules: [], goodMoral: [],
     clusters: [{ id: 'CLUSTER-0101', program: 'BSIT', title: 'Lab schedule changes', reportIds: ['RPT-0241', 'RPT-0242', 'RPT-0243'], similarity: 86, supporting: 'Reports say students could not plan their lab work after the timetable changed.', dissenting: 'One report says a corrected notice was posted later.', phrases: ['lab timetable', 'schedule changes'], status: 'To review', history: [] }, { id: 'CLUSTER-0102', program: 'BSCS', title: 'BSCS lab schedule notices', reportIds: ['RPT-0248', 'RPT-0250'], similarity: 81, supporting: 'Both reports say lab schedule changes were announced late.', dissenting: 'The reports are about different weeks.', phrases: ['lab schedule', 'notice'], status: 'To review', history: [] }],
     notifications: [...users.map((u, index) => ({ id: `NOTIF-${index + 1}`, recipientId: u.id, kind: 'announcement', title: 'New college announcement', body: 'Final exams, clearance and grades. Open the feed to read it.', priority: 'normal', pageId: 'P04', at: t('2026-11-23', '01:00'), read: false })),
