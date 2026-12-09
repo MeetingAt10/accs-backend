@@ -38,7 +38,7 @@ describe('who reaches the alumni pages', () => {
     expect(await pages(dean)).toEqual([200, 200, 200])
     expect(await pages(secretary)).toEqual([200, 200, 200])
     expect(await pages('QCU-PROF-IT')).toEqual([200, 403, 403])
-    expect(await pages('QCU-CHAIR-IT')).toEqual([200, 403, 403])
+    expect(await pages('QCU-CHAIR-IT')).toEqual([200, 403, 200])
     expect(await pages('QCU-STU-IT-A')).toEqual([403, 403, 403])
     expect(await pages('CCS-LAB-STAFF')).toEqual([403, 403, 403])
   })
@@ -194,7 +194,7 @@ describe('marking graduates', () => {
     expect((await mark(['QCU-STU-IT-B', 'QCU-STU-CS'])).body.error).toMatch(/represents a student organization/)
     expect(repo.read().users.find((u) => u.id === 'QCU-STU-IT-B')!.roles).toEqual(['student']) // all or nothing
     expect(fields(await mark(['QCU-STU-IT-B'], '2026-10-22'))).toMatchObject({ graduatedOn: 'Choose today or an earlier date.' })
-    expect((await act(await login('QCU-CHAIR-IT'), 'P60', 'markGraduates', { studentIds: ['QCU-STU-IT-B'], batch: 2026, graduatedOn: '2026-10-20' })).status).toBe(403)
+    expect((await act(await login('QCU-PROF-IT'), 'P60', 'markGraduates', { studentIds: ['QCU-STU-IT-B'], batch: 2026, graduatedOn: '2026-10-20' })).status).toBe(403)
   })
 
   it('takes a graduate out of class spaces on an instance that loads the stored account', () => {
@@ -204,6 +204,22 @@ describe('marking graduates', () => {
     expect(db.spaces.some((s) => s.studentIds.includes(student.id))).toBe(true)
     applyAccounts(db, [{ ...structuredClone(student), roles: ['alumni'], spaceIds: [], section: undefined, year: undefined }])
     expect(db.spaces.filter((s) => s.studentIds.includes(student.id))).toEqual([])
+  })
+
+  it('lets a Program Chair mark and undo graduates of their own program only', async () => {
+    const chair = await login('QCU-CHAIR-IT')
+    const page = (await chair.get('/api/pages/P60?program=BSCS')).body.data // the program filter cannot widen it
+    expect(page.programs).toEqual(['BSIT'])
+    expect(page.students.length).toBeGreaterThan(0)
+    expect(page.students.every((s: { program: string }) => s.program === 'BSIT')).toBe(true)
+    expect(ids(page.graduates)).toEqual([juliet])
+    const mark = (studentIds: string[]) => act(chair, 'P60', 'markGraduates', { studentIds, batch: 2026, graduatedOn: '2026-10-20' })
+    expect((await mark(['QCU-STU-IT-B', 'QCU-STU-CS'])).body.error).toBe('You mark graduates of BSIT only.')
+    expect(repo.read().users.find((u) => u.id === 'QCU-STU-IT-B')!.roles).toEqual(['student'])
+    expect((await mark(['QCU-STU-IT-B'])).status).toBe(200)
+    expect((await act(chair, 'P60', 'restoreStudent', {}, kilo, 'Not ours')).status).toBe(404) // a BSCS graduate
+    expect((await act(chair, 'P60', 'restoreStudent', {}, 'QCU-STU-IT-B', 'Marked too early')).status).toBe(200)
+    expect((await (await login('QCU-CHAIR-IT')).get('/api/pages/P59')).status).toBe(403) // the survey stays with the Dean and the Secretary
   })
 
   it('lists students by program, year level and section, with the graduates already marked', async () => {
