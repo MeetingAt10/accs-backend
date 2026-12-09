@@ -120,7 +120,9 @@ function notifyAll(unit: UnitOfWork, notices: Notice[], urgent = false, at = now
   const db = unit.read()
   for (const n of notices) db.notifications.push({ id: unit.nextId('NOTIF'), kind: 'laboratory', priority: urgent ? 'urgent' : 'normal', at, read: false, ...n })
 }
-const staffIds = (db: Database) => db.users.filter((u) => u.active && hasRole(u, 'staff') && hasPermission(u, 'lab.manage')).map((u) => u.id)
+/** Lab notices go to the laboratory staff only, not to other CCS Staff accounts such as the office personnel (9 December 2026). */
+export const labOffice = 'CCS Computer Laboratory'
+const staffIds = (db: Database) => db.users.filter((u) => u.active && u.office === labOffice && hasRole(u, 'staff') && hasPermission(u, 'lab.manage')).map((u) => u.id)
 const step = (loan: Loan, user: User, action: string, note?: string) => { const at = now(); loan.history.push({ at, by: user.id, action, ...(note ? { note } : {}) }); loan.updatedAt = at }
 
 function runLabAction(unit: UnitOfWork, user: User, pageId: string, request: ActionRequest) {

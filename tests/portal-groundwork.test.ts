@@ -72,10 +72,10 @@ describe('the Alumni role', () => {
     expect(rolesProblem(['alumni'], undefined, ['student'])).toMatch(/A student stays a student/)
   })
 
-  it('reaches only its own account until the alumni portals are built', async () => {
+  it('reaches its own account and the alumni announcements in the Feed, nothing else of the college', async () => {
     const alumnus = newUser('ALUMNI-TEST', 'Test Alumnus', ['alumni'], { email: 'alumnus@example.com' }) as User
-    for (const page of ['P01', 'P02', 'P03']) expect([page, canPage(alumnus, page)]).toEqual([page, true])
-    for (const page of ['P04', 'P09', 'P11', 'P13', 'P17', 'P19', 'P25', 'P41']) expect([page, canPage(alumnus, page)]).toEqual([page, false])
+    for (const page of ['P01', 'P02', 'P03', 'P04', 'P06']) expect([page, canPage(alumnus, page)]).toEqual([page, true])
+    for (const page of ['P05', 'P09', 'P11', 'P13', 'P17', 'P19', 'P25', 'P41']) expect([page, canPage(alumnus, page)]).toEqual([page, false])
     const app = createApp(createMemoryRepository(), { authStore: createMemoryAuthStore({ users: [alumnus], credentials: { 'ALUMNI-TEST': hashPassword(seedPassword) } }) })
     const agent = request.agent(app)
     expect((await agent.post('/api/auth/sign-in').send({ emailOrId: 'alumnus@example.com', password: seedPassword })).status).toBe(200)
@@ -83,7 +83,7 @@ describe('the Alumni role', () => {
     expect(session.user.roles).toEqual(['alumni'])
     expect(session.roleLabels.alumni).toBe('Alumni')
     expect((await agent.get('/api/pages/P03')).status).toBe(200)
-    expect((await agent.get('/api/pages/P04')).status).toBe(403)
+    expect((await agent.get('/api/pages/P04')).status).toBe(200)
   })
 })
 

@@ -3,7 +3,7 @@ import type { Database, Report, Space, Thread } from './store.js'
 import { consentWording } from './consent.js'
 
 export const permissionRoles: Record<string, Role[]> = {
-  'feed.read': ['student','organization','professor','staff','chair','dean','administrator','secretary'],
+  'feed.read': ['student','organization','professor','staff','chair','dean','administrator','secretary','alumni'],
   // The Secretary posts too, announcements included: she is in charge of the college's announcements (decided 16 November 2026).
   'post.create': ['student','organization','professor','chair','dean','secretary'], 'post.anonymous': ['student'], 'announcement.publish': ['organization','professor','chair','dean','secretary'],
   // The Organization representative (decided 16 November 2026) and the CCS Secretary (decided 20 November 2026) message
@@ -62,6 +62,10 @@ export function canSpace(user: User, space: Space) { return hasRole(user,'dean')
 export function ownOrganizationId(db: Database, user: User) { return user.organizationId ?? db.organizations.find(org => org.representativeId === user.id)?.id }
 export function isOrganizationMember(db: Database, user: User, organizationId: string) { return db.organizations.some(org => org.id === organizationId && (org.representativeId === user.id || org.memberIds.includes(user.id))) }
 export function canAudience(db: Database, user: User, audience: string, privateContent = false) {
+  // The alumni portal has its own announcements: alumni read only those, and in the college only the people who may
+  // announce there (the Dean, the Secretary) and the administrator see them (9 December 2026).
+  if (hasRole(user,'alumni')) return audience === 'alumni'
+  if (audience === 'alumni') return hasRole(user,'dean','secretary','administrator')
   if (audience === 'college') return true
   // The CCS Secretary reads and posts in the Feed like the Dean (QA 19 November), the faculty audience included.
   if (audience === 'faculty') return hasRole(user,'professor','chair','dean','administrator','secretary')
@@ -89,6 +93,7 @@ export function canPublish(db: Database, user: User, audience: string, announcem
     return hasRole(user,'dean','secretary') && ['college','faculty'].includes(audience)
   }
   if (hasRole(user,'dean') && audience === 'college') return true
+  if (hasRole(user,'dean','secretary') && audience === 'alumni') return true
   if (hasRole(user,'secretary') && ['college','faculty'].includes(audience)) return true
   if (hasRole(user,'chair') && audience === `program:${user.program}`) return true
   if (hasRole(user,'organization') && audience === `organization:${ownOrganizationId(db,user)}`) return true
