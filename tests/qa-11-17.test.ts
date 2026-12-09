@@ -323,7 +323,8 @@ describe('urgent announcements (QA 19 November)', () => {
     expect(created.status, JSON.stringify(created.body)).toBe(200)
     const sent = repo.read().notifications.slice(before).filter((n) => n.kind === 'announcement')
     const recipients = new Set(sent.map((n) => n.recipientId))
-    const active = repo.read().users.filter((u) => u.active && u.id !== 'QCU-FAC-PAULA-DELACRUZ').map((u) => u.id)
+    // Alumni get only alumni announcements (9 December 2026).
+    const active = repo.read().users.filter((u) => u.active && u.id !== 'QCU-FAC-PAULA-DELACRUZ' && !u.roles.includes('alumni')).map((u) => u.id)
     expect([...recipients].sort()).toEqual(active.sort())
     expect(recipients.has('QCU-STU-IT-A')).toBe(true)
     expect(sent[0]).toMatchObject({ title: 'Urgent announcement', body: 'Urgent: Campus closed today', priority: 'high' })

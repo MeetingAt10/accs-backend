@@ -4,7 +4,7 @@ import request from 'supertest'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { createApp } from '../src/app.js'
-import { addDays, campusDate, labPage, sendLabReminders } from '../src/lab.js'
+import { addDays, campusDate, labOffice, labPage, sendLabReminders } from '../src/lab.js'
 import type { User } from '../src/schemas.js'
 import { createMemoryRepository, newUser } from '../src/store.js'
 import { seedPassword, setUpAuthStore } from './helpers.js'
@@ -195,13 +195,15 @@ describe('the daily reminders', () => {
 
   it('reminds the day before, on the day, and every day overdue, once a day, with one staff summary', async () => {
     expect(campusDate(at('2026-12-10'))).toBe('2026-12-10')
-    // Every active Staff account gets the summary: the demo laboratory staff and the seeded CCS staff.
-    const staff = repo.read().users.filter((u) => u.active && u.roles.includes('staff')).length
-    expect(staff).toBeGreaterThan(0)
+    // Only the laboratory staff get the summary, not the CCS office personnel who are also Staff (9 December 2026).
+    const office = repo.read().users.filter((u) => u.active && u.roles.includes('staff') && u.office !== labOffice)
+    expect(office.length).toBeGreaterThan(0)
+    const staff = 1
     expect(await sendLabReminders(repo, at('2026-12-10'))).toBe(2 + staff) // LOAN-0102 due tomorrow, LOAN-0101 overdue, the summaries
     expect(notices('QCU-PROF-IT').map((n) => n.title)).toEqual(['Equipment due tomorrow'])
     expect(notices('QCU-STU-IT-A').at(-1)).toMatchObject({ title: 'Equipment overdue', priority: 'urgent' })
     expect(notices(staffId).map((n) => n.title)).toEqual(['Overdue equipment'])
+    for (const person of office) expect([person.id, notices(person.id)]).toEqual([person.id, []])
     expect(await sendLabReminders(repo, new Date(at('2026-12-10').getTime() + 3_600_000))).toBe(0) // a rerun the same day
     expect(await sendLabReminders(repo, at('2026-12-11'))).toBe(2 + staff)
     expect(notices('QCU-PROF-IT').map((n) => n.title)).toEqual(['Equipment due tomorrow', 'Equipment due today'])
@@ -224,7 +226,8 @@ describe('the demo alumni account', () => {
     const session = (await agent.get('/api/session')).body
     expect(session.user).toMatchObject({ name: 'Demo Alumnus Juliet', roles: ['alumni'], program: 'BSIT' })
     expect(session.allowedPages).toContain('P55')
-    for (const page of ['P04', 'P11', 'P13', 'P56', 'P57']) expect([page, session.allowedPages.includes(page)]).toEqual([page, false])
+    for (const page of ['P05', 'P11', 'P13', 'P56', 'P57']) expect([page, session.allowedPages.includes(page)]).toEqual([page, false])
+    expect(session.allowedPages).toContain('P04') // the Feed, for alumni announcements (9 December 2026)
     const restricted = newUser('X', 'X', ['alumni'], {}) as User
     expect(restricted.roles).toEqual(['alumni'])
   })

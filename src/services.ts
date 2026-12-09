@@ -506,7 +506,8 @@ function visibleEvents(db: Database, user: User) {
   return db.events.filter(event => {
     const source = event.postId ? db.posts.find(post => post.id === event.postId) : undefined
     return (!event.postId || !!source && !source.removed && canSeeItem(db, user, 'post', source.id, source.authorId))
-      && (!event.audience || canAudience(db, user, event.audience, event.private))
+      // An event with no audience is a college event, which alumni do not get (9 December 2026).
+      && (event.audience ? canAudience(db, user, event.audience, event.private) : !hasRole(user, 'alumni'))
   // A contact whose account is not active has no profile to open, so the event names none ("isn't available" before).
   }).map(event => db.users.some(u => u.id === event.contactId && u.active) ? event : { ...event, contactId: '' })
 }
@@ -516,6 +517,7 @@ function validateFeedScope(db: Database, user: User, scope?: string) {
   const [kind, id] = parts
   const resourceScope = parts.length === 2
   const exists = scope === 'college'
+    || scope === 'alumni'
     || scope === 'faculty'
     || resourceScope && kind === 'program' && programs.includes(id as typeof programs[number])
     || resourceScope && kind === 'space' && db.spaces.some(space => space.id === id)
@@ -577,6 +579,7 @@ function notifyAnnouncementMembers(repo: UnitOfWork, post: Post) {
   const space = db.spaces.find(item => item.id === id)
   for (const recipient of db.users.filter(user => user.active && user.id !== post.authorId)) {
     const member = post.audience === 'college'
+      || post.audience === 'alumni' && hasRole(recipient, 'alumni')
       || post.audience === 'faculty' && hasRole(recipient, 'professor', 'chair', 'dean', 'secretary')
       || kind === 'program' && recipient.program === id
       || kind === 'space' && !!space && [...space.studentIds, ...space.professorIds].includes(recipient.id)
@@ -707,7 +710,7 @@ function readPage(repo:UnitOfWork,user:User,pageId:string,query:PageQuery={},int
     case 'P05':
       Object.assign(data, {
         audiences: ['college', 'faculty', ...(user.program ? [`program:${user.program}`] : []), ...spaces.map(space => `space:${space.id}`), ...db.organizations.filter(organization => isOrganizationMember(db, user, organization.id)).map(organization => `organization:${organization.id}`)].filter(audience => canPublish(db, user, audience, false)),
-        announcementAudiences: ['college', 'faculty', ...(user.program ? [`program:${user.program}`] : []), ...spaces.map(space => `space:${space.id}`), ...db.organizations.map(organization => `organization:${organization.id}`)].filter(audience => canPublish(db, user, audience, true)),
+        announcementAudiences: ['college', 'alumni', 'faculty', ...(user.program ? [`program:${user.program}`] : []), ...spaces.map(space => `space:${space.id}`), ...db.organizations.map(organization => `organization:${organization.id}`)].filter(audience => canPublish(db, user, audience, true)),
         anonymityAllowed: hasRole(user, 'student') && !user.restrictions.includes('post.create'),
         labels: postLabels,
         priorities: announcementPriorities,
