@@ -120,7 +120,7 @@ export type Audit = { id: string; at: string; actorId: string; action: string; m
 export type Moderation = { id: string; itemType: 'post' | 'comment' | 'message'; itemId: string; parentId: string; authorId: string; reporterId?: string; source: 'Filter' | 'User'; reason: string; excerpt: string; status: string; at: string; history: { at: string; actorId: string; decision: string; reason: string }[] }
 export type Database = {
   users: User[]; spaces: Space[]; organizations: Organization[]; posts: Post[]; threads: Thread[]; slots: Slot[]; consultations: Consultation[]; reports: Report[]; drafts: Record<string, Record<string, unknown>>; todos: { id: string; ownerId: string; title: string; date: string; done: boolean }[];
-  events: Event[]; cycles: Cycle[]; assignments: Assignment[]; restrictions: Restriction[]; referrals: Referral[]; strikes: Strike[]; strikeSettlements: StrikeSettlement[]; materials: Material[]; papers: Paper[]; equipment: Equipment[]; loans: Loan[]; alumniProfiles: AlumniProfile[]; tracerRounds: TracerRound[]; tracerResponses: TracerResponse[]; requestTypes: RequestType[]; serviceRequests: ServiceRequest[]; loadSchedules: LoadEntry[]; offenses: { id: string; studentId: string; level: number; summary: string; decisionReference: string; actorRole: string; at: string; status: string }[]; goodMoral: { studentId: string; status: string; decisionSource: string; notes: string; actorId: string; at: string }[]; clusters: { id: string; program: string; title: string; reportIds: string[]; similarity: number; supporting: string; dissenting: string; phrases: string[]; status: string; history: { at: string; actorId: string; decision: string; reason: string }[] }[]; notifications: Notification[]; audit: Audit[]; moderation: Moderation[]; photos: Record<string, string>; settings: Record<string, { theme: string; density: string; priorities: Record<string, string> }>; permissionOverrides: Record<string, PermissionOverride | boolean>; telemetry: { id: string; at: string; category: string; durationMs: number; success: boolean }[]; followUps: { id: string; facultyId: string; actorId: string; note: string; at: string }[];
+  events: Event[]; cycles: Cycle[]; assignments: Assignment[]; restrictions: Restriction[]; referrals: Referral[]; strikes: Strike[]; strikeSettlements: StrikeSettlement[]; materials: Material[]; papers: Paper[]; equipment: Equipment[]; loans: Loan[]; alumniProfiles: AlumniProfile[]; tracerRounds: TracerRound[]; tracerResponses: TracerResponse[]; requestTypes: RequestType[]; serviceRequests: ServiceRequest[]; requestFiles: RequestFile[]; loadSchedules: LoadEntry[]; offenses: { id: string; studentId: string; level: number; summary: string; decisionReference: string; actorRole: string; at: string; status: string }[]; goodMoral: { studentId: string; status: string; decisionSource: string; notes: string; actorId: string; at: string }[]; clusters: { id: string; program: string; title: string; reportIds: string[]; similarity: number; supporting: string; dissenting: string; phrases: string[]; status: string; history: { at: string; actorId: string; decision: string; reason: string }[] }[]; notifications: Notification[]; audit: Audit[]; moderation: Moderation[]; photos: Record<string, string>; settings: Record<string, { theme: string; density: string; priorities: Record<string, string> }>; permissionOverrides: Record<string, PermissionOverride | boolean>; telemetry: { id: string; at: string; category: string; durationMs: number; success: boolean }[]; followUps: { id: string; facultyId: string; actorId: string; note: string; at: string }[];
 }
 /** What domain rules see while they run. They stay synchronous, so one unit of work is never interleaved with another. */
 export interface UnitOfWork { read(): Database; nextId(prefix: string): string }
@@ -198,12 +198,19 @@ export type RequestField = { key: string; label: string; kind: 'text' | 'longTex
  * types shipped until the college confirms its real forms. A filed request keeps a copy of the form and the steps, so
  * editing a type never changes a request already filed.
  */
-export type RequestType = { id: string; name: string; description: string; filers: RequestFiler[]; fields: RequestField[]; steps: RequestStepRole[]; active: boolean; sample: boolean; updatedBy: string; updatedAt: string }
+export type RequestType = { id: string; name: string; description: string; filers: RequestFiler[]; fields: RequestField[]; steps: RequestStepRole[]; attachments?: RequestAttachments; attachmentHint?: string; active: boolean; sample: boolean; updatedBy: string; updatedAt: string }
+/** Whether a request type takes files: not at all, if the filer wants, or at least one. A type stored before attachments existed counts as optional. */
+export type RequestAttachments = 'none' | 'optional' | 'required'
+/**
+ * A file a filer uploaded for a request: PDF or a picture, under materials/requests/<filer>/. It is held for the filer
+ * (no requestId) until a request is submitted with it; unattached files older than a day are cleared on their next upload.
+ */
+export type RequestFile = { id: string; ownerId: string; requestId?: string; fileName: string; contentType: string; size: number; key: string; ready: boolean; at: string }
 export type RequestStatus = 'submitted' | 'underReview' | 'needsRevision' | 'approved' | 'rejected' | 'completed' | 'withdrawn'
 export type RequestStep = { role: RequestStepRole; status: 'waiting' | 'approved'; by?: string; at?: string; note?: string }
 export type ServiceRequest = {
   id: string; typeId: string; typeName: string; filerId: string; program?: string; fields: RequestField[]; answers: Record<string, string>
-  steps: RequestStep[]; status: RequestStatus; history: { at: string; by: string; action: string; note?: string }[]; at: string; updatedAt: string
+  attachments?: RequestAttachments; steps: RequestStep[]; status: RequestStatus; history: { at: string; by: string; action: string; note?: string }[]; at: string; updatedAt: string
 }
 /**
  * A permission change for one role ("role:permission"), decided 20 November 2026: proposed by someone who manages roles,
@@ -215,7 +222,7 @@ export type PermissionOverride = {
   proposal?: { allowed: boolean; by: string; at: string; reason?: string }
   decisions: { at: string; by: string; decision: 'Approved' | 'Rejected'; allowed: boolean; reason?: string }[]
 }
-export type Collection = 'reports' | 'consultations' | 'slots' | 'threads' | 'notifications' | 'audit' | 'posts' | 'moderation' | 'drafts' | 'events' | 'todos' | 'cycles' | 'assignments' | 'followUps' | 'restrictions' | 'referrals' | 'strikes' | 'strikeSettlements' | 'materials' | 'loadSchedules' | 'goodMoral' | 'clusters' | 'settings' | 'photos' | 'permissionOverrides' | 'telemetry' | 'organizations' | 'papers' | 'equipment' | 'loans' | 'alumniProfiles' | 'tracerRounds' | 'tracerResponses' | 'requestTypes' | 'serviceRequests'
+export type Collection = 'reports' | 'consultations' | 'slots' | 'threads' | 'notifications' | 'audit' | 'posts' | 'moderation' | 'drafts' | 'events' | 'todos' | 'cycles' | 'assignments' | 'followUps' | 'restrictions' | 'referrals' | 'strikes' | 'strikeSettlements' | 'materials' | 'loadSchedules' | 'goodMoral' | 'clusters' | 'settings' | 'photos' | 'permissionOverrides' | 'telemetry' | 'organizations' | 'papers' | 'equipment' | 'loans' | 'alumniProfiles' | 'tracerRounds' | 'tracerResponses' | 'requestTypes' | 'serviceRequests' | 'requestFiles'
 /**
  * The storage boundary. A backend does its I/O around the work: it loads, runs the work, then commits.
  * - `view`: read-only. Anything the work changes is discarded, and what it returns is detached from the store.
@@ -367,7 +374,7 @@ export function sampleRequestTypes(): RequestType[] {
   const type = (id: string, name: string, description: string, filers: RequestFiler[], steps: RequestStepRole[], fields: RequestField[]): RequestType =>
     ({ id, name, description, filers, steps, fields, active: true, sample: true, updatedBy: 'CCS-DEAN', updatedAt: at })
   const reason = field('reason', 'Why are you asking for this?', 'longText')
-  return [
+  const types = [
     type('REQTYPE-BACK-SUBJECT', 'Opening of a back subject', 'Ask CCS to open a subject you still need to take, for a coming term.', ['student'], ['adviser', 'chair', 'dean'], [
       field('subjectCode', 'Subject code', 'text', { help: 'Such as IT 213.' }), field('subjectTitle', 'Subject title', 'text'),
       field('term', 'Term', 'choice', { options: terms }), field('schoolYear', 'School year', 'text', { help: 'Such as 2026-2027.' }), reason,
@@ -397,6 +404,13 @@ export function sampleRequestTypes(): RequestType[] {
       field('venue', 'Venue', 'text'), field('participants', 'Expected participants', 'number'), field('details', 'What happens at the event', 'longText'),
     ]),
   ]
+  const files: Record<string, [RequestAttachments, string?]> = {
+    'REQTYPE-BACK-SUBJECT': ['optional', 'Such as your grade slip.'], 'REQTYPE-LOAD': ['optional', 'Such as your study plan.'],
+    'REQTYPE-SHIFT': ['optional', 'Such as your grades so far.'], 'REQTYPE-LOA': ['required', "A signed letter, and your parent's or guardian's consent."],
+    'REQTYPE-INC': ['required', "Proof of what you completed, such as the finished requirement or your professor's note."], 'REQTYPE-CERT': ['none'],
+    'REQTYPE-EVENT': ['optional', 'Such as the program of activities.'],
+  }
+  return types.map((t) => { const [attachments, attachmentHint] = files[t.id] ?? ['optional']; return { ...t, attachments, ...(attachmentHint ? { attachmentHint } : {}) } })
 }
 
 /** Made-up requests at each stage: waiting for the adviser, at the Chair, approved, returned, and completed. */
@@ -406,7 +420,7 @@ function demoRequests(): ServiceRequest[] {
     const type = types.find((t) => t.id === typeId)!
     const steps = type.steps.map((role, i) => approvals[i] ? { role, status: 'approved' as const, ...approvals[i] } : { role, status: 'waiting' as const })
     const history = [{ at, by: filerId, action: 'Submitted' }, ...approvals.map((a) => ({ at: a.at, by: a.by, action: 'Approved', ...(a.note ? { note: a.note } : {}) })), ...extra]
-    return { id, typeId, typeName: type.name, filerId, ...(program ? { program } : {}), fields: type.fields, answers, steps, status, history, at, updatedAt: history.at(-1)!.at }
+    return { id, typeId, typeName: type.name, filerId, ...(program ? { program } : {}), fields: type.fields, ...(type.attachments ? { attachments: type.attachments } : {}), answers, steps, status, history, at, updatedAt: history.at(-1)!.at }
   }
   return [
     request('REQ-0101', 'REQTYPE-BACK-SUBJECT', 'QCU-STU-IT-A', 'BSIT', { subjectCode: 'IT 213', subjectTitle: 'Data Structures and Algorithms', term: '2nd semester', schoolYear: '2026-2027', reason: 'I failed it last year and need it before my 4th year subjects.' }, 'submitted', [], '2026-10-19T02:00:00.000Z'),
@@ -717,6 +731,7 @@ export function seed(includeRoster = seedRoster): Database {
     ...demoAlumni(),
     requestTypes: sampleRequestTypes(),
     serviceRequests: demoRequests(),
+    requestFiles: [],
     loadSchedules: [], goodMoral: [],
     clusters: [{ id: 'CLUSTER-0101', program: 'BSIT', title: 'Lab schedule changes', reportIds: ['RPT-0241', 'RPT-0242', 'RPT-0243'], similarity: 86, supporting: 'Reports say students could not plan their lab work after the timetable changed.', dissenting: 'One report says a corrected notice was posted later.', phrases: ['lab timetable', 'schedule changes'], status: 'To review', history: [] }, { id: 'CLUSTER-0102', program: 'BSCS', title: 'BSCS lab schedule notices', reportIds: ['RPT-0248', 'RPT-0250'], similarity: 81, supporting: 'Both reports say lab schedule changes were announced late.', dissenting: 'The reports are about different weeks.', phrases: ['lab schedule', 'notice'], status: 'To review', history: [] }],
     notifications: [...users.map((u, index) => ({ id: `NOTIF-${index + 1}`, recipientId: u.id, kind: 'announcement', title: 'New college announcement', body: 'Final exams, clearance and grades. Open the feed to read it.', priority: 'normal', pageId: 'P04', at: t('2026-11-23', '01:00'), read: false })),

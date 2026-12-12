@@ -51,6 +51,7 @@ export const persisted: Record<Collection, DomainTable> = {
   // Request Forms (Phase 5). Only its pages name them.
   requestTypes: 'ccs_services',
   serviceRequests: 'ccs_services',
+  requestFiles: 'ccs_services',
 }
 const stored = Object.keys(persisted) as Collection[]
 /**
