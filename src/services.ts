@@ -9,6 +9,7 @@ import { appointmentCategories, appointmentProblem, concernFollowUp, purposeOf, 
 import { isRealDate, reactionKinds, type ReactionKind, loadRowSchema, materialUploadSchema, messageUploadSchema, actionPayloads, announcementPriorities, postLabels, programs, roleLabels, roles, type ActionRequest, type PageQuery, type User } from './schemas.js'
 import { refineAnswer, type AssistantReply } from './assistant-ai.js'
 import { archiveAction, archivePage, archivePageId, isArchiveAction } from './archive.js'
+import { isNewsAction, newsAction, newsPage, newsPageId } from './news.js'
 import { borrowPageId, isLabAction, labAction, labPage, labPageId } from './lab.js'
 import { isRequestAction, queuePageId, formsPageId, requestAction, requestPage, requestsPageId } from './requests.js'
 import { alumniAction, alumniPage, directoryPageId, graduatesPageId, isAlumniAction, tracerPageId } from './alumni.js'
@@ -680,6 +681,7 @@ export function search(repo:Repository,user:User,q:string){
 export function getPage(repo:Repository,user:User,pageId:string,query:PageQuery={}) {
   // The Capstone Archive loads only its own table (archive.ts).
   if(pageId===archivePageId)return archivePage(repo,user,query)
+  if(pageId===newsPageId)return newsPage(repo,user,query)
   if(pageId===labPageId||pageId===borrowPageId)return labPage(repo,user,pageId,query)
   if(pageId===directoryPageId||pageId===tracerPageId||pageId===graduatesPageId)return alumniPage(repo,user,pageId,query)
   if(pageId===requestsPageId||pageId===queuePageId||pageId===formsPageId)return requestPage(repo,user,pageId,query)
@@ -1246,6 +1248,7 @@ export type OutgoingMail = { kind: 'newConcern'; userId: string; to: string; nam
 export type AfterCommit = OutgoingMail | { kind: 'deleteFile'; key: string }
 export async function performAction(repo:Repository,user:User,pageId:string,request:ActionRequest,saveAccount?:(change:AccountChange)=>Promise<void>,saveProfile?:(id:string,change:ProfileChange)=>Promise<void>,sendMail?:(work:AfterCommit[])=>Promise<void>,files?:MaterialStorage,saveGraduates?:(changes:GraduateChange[])=>Promise<void>){
   if(isArchiveAction(request.action))return archiveAction(repo,user,pageId,request,files)
+  if(isNewsAction(request.action))return newsAction(repo,user,pageId,request,files)
   if(isLabAction(request.action))return labAction(repo,user,pageId,request)
   if(isAlumniAction(request.action))return alumniAction(repo,user,pageId,request,saveGraduates)
   if(isRequestAction(request.action))return requestAction(repo,user,pageId,request)

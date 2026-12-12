@@ -120,7 +120,7 @@ export type Audit = { id: string; at: string; actorId: string; action: string; m
 export type Moderation = { id: string; itemType: 'post' | 'comment' | 'message'; itemId: string; parentId: string; authorId: string; reporterId?: string; source: 'Filter' | 'User'; reason: string; excerpt: string; status: string; at: string; history: { at: string; actorId: string; decision: string; reason: string }[] }
 export type Database = {
   users: User[]; spaces: Space[]; organizations: Organization[]; posts: Post[]; threads: Thread[]; slots: Slot[]; consultations: Consultation[]; reports: Report[]; drafts: Record<string, Record<string, unknown>>; todos: { id: string; ownerId: string; title: string; date: string; done: boolean }[];
-  events: Event[]; cycles: Cycle[]; assignments: Assignment[]; restrictions: Restriction[]; referrals: Referral[]; strikes: Strike[]; strikeSettlements: StrikeSettlement[]; materials: Material[]; papers: Paper[]; equipment: Equipment[]; loans: Loan[]; alumniProfiles: AlumniProfile[]; tracerRounds: TracerRound[]; tracerResponses: TracerResponse[]; requestTypes: RequestType[]; serviceRequests: ServiceRequest[]; loadSchedules: LoadEntry[]; offenses: { id: string; studentId: string; level: number; summary: string; decisionReference: string; actorRole: string; at: string; status: string }[]; goodMoral: { studentId: string; status: string; decisionSource: string; notes: string; actorId: string; at: string }[]; clusters: { id: string; program: string; title: string; reportIds: string[]; similarity: number; supporting: string; dissenting: string; phrases: string[]; status: string; history: { at: string; actorId: string; decision: string; reason: string }[] }[]; notifications: Notification[]; audit: Audit[]; moderation: Moderation[]; photos: Record<string, string>; settings: Record<string, { theme: string; density: string; priorities: Record<string, string> }>; permissionOverrides: Record<string, PermissionOverride | boolean>; telemetry: { id: string; at: string; category: string; durationMs: number; success: boolean }[]; followUps: { id: string; facultyId: string; actorId: string; note: string; at: string }[];
+  events: Event[]; cycles: Cycle[]; assignments: Assignment[]; restrictions: Restriction[]; referrals: Referral[]; strikes: Strike[]; strikeSettlements: StrikeSettlement[]; materials: Material[]; papers: Paper[]; news: NewsStory[]; equipment: Equipment[]; loans: Loan[]; alumniProfiles: AlumniProfile[]; tracerRounds: TracerRound[]; tracerResponses: TracerResponse[]; requestTypes: RequestType[]; serviceRequests: ServiceRequest[]; loadSchedules: LoadEntry[]; offenses: { id: string; studentId: string; level: number; summary: string; decisionReference: string; actorRole: string; at: string; status: string }[]; goodMoral: { studentId: string; status: string; decisionSource: string; notes: string; actorId: string; at: string }[]; clusters: { id: string; program: string; title: string; reportIds: string[]; similarity: number; supporting: string; dissenting: string; phrases: string[]; status: string; history: { at: string; actorId: string; decision: string; reason: string }[] }[]; notifications: Notification[]; audit: Audit[]; moderation: Moderation[]; photos: Record<string, string>; settings: Record<string, { theme: string; density: string; priorities: Record<string, string> }>; permissionOverrides: Record<string, PermissionOverride | boolean>; telemetry: { id: string; at: string; category: string; durationMs: number; success: boolean }[]; followUps: { id: string; facultyId: string; actorId: string; note: string; at: string }[];
 }
 /** What domain rules see while they run. They stay synchronous, so one unit of work is never interleaved with another. */
 export interface UnitOfWork { read(): Database; nextId(prefix: string): string }
@@ -142,6 +142,18 @@ export type Material = { id: string; spaceId: string; kind: 'link' | 'file'; tit
   fileName?: string; contentType?: string; size?: number; key?: string; status?: 'pending' | 'ready'
   /** Questions and replies from the subject's students and professors. */
   comments?: Message[] }
+/** Who reads a CCS News story: the college (not alumni), alumni only, or both. */
+export type NewsAudience = 'college' | 'alumni' | 'everyone'
+/**
+ * A CCS News story (proposal Phase 3, 12 December 2026). The Dean and the Secretary write for the whole college or one
+ * program (no `program` means the whole college), a Program Chair for their own program. Withdrawn, never deleted, once published.
+ */
+export type NewsStory = { id: string; title: string; summary: string; body: string; program?: string; audience: NewsAudience
+  status: 'draft' | 'published' | 'withdrawn'; createdBy: string; at: string; updatedAt: string; publishedAt?: string
+  /** The confirmed cover picture. */
+  cover?: { fileName: string; size: number; contentType: string; key: string }
+  /** A picture being uploaded, not yet confirmed; the current cover stays in place until it is. */
+  upload?: { fileName: string; size: number; contentType: string; key: string; at: string } }
 /**
  * A capstone paper in the Capstone Archive (proposal Phase 2, 9 December 2026). A Program Chair adds the papers of their
  * program, the Dean any program. Students and alumni read the details and the abstract only; the PDF is for faculty,
@@ -215,7 +227,7 @@ export type PermissionOverride = {
   proposal?: { allowed: boolean; by: string; at: string; reason?: string }
   decisions: { at: string; by: string; decision: 'Approved' | 'Rejected'; allowed: boolean; reason?: string }[]
 }
-export type Collection = 'reports' | 'consultations' | 'slots' | 'threads' | 'notifications' | 'audit' | 'posts' | 'moderation' | 'drafts' | 'events' | 'todos' | 'cycles' | 'assignments' | 'followUps' | 'restrictions' | 'referrals' | 'strikes' | 'strikeSettlements' | 'materials' | 'loadSchedules' | 'goodMoral' | 'clusters' | 'settings' | 'photos' | 'permissionOverrides' | 'telemetry' | 'organizations' | 'papers' | 'equipment' | 'loans' | 'alumniProfiles' | 'tracerRounds' | 'tracerResponses' | 'requestTypes' | 'serviceRequests'
+export type Collection = 'reports' | 'consultations' | 'slots' | 'threads' | 'notifications' | 'audit' | 'posts' | 'moderation' | 'drafts' | 'events' | 'todos' | 'cycles' | 'assignments' | 'followUps' | 'restrictions' | 'referrals' | 'strikes' | 'strikeSettlements' | 'materials' | 'loadSchedules' | 'goodMoral' | 'clusters' | 'settings' | 'photos' | 'permissionOverrides' | 'telemetry' | 'organizations' | 'papers' | 'news' | 'equipment' | 'loans' | 'alumniProfiles' | 'tracerRounds' | 'tracerResponses' | 'requestTypes' | 'serviceRequests'
 /**
  * The storage boundary. A backend does its I/O around the work: it loads, runs the work, then commits.
  * - `view`: read-only. Anything the work changes is discarded, and what it returns is detached from the store.
@@ -337,6 +349,25 @@ function demoLoans(): Loan[] {
       { at: '2026-12-09T01:00:00.000Z', by: 'QCU-STU-IT-B', action: 'Requested' }]),
     loan('LOAN-0105', 'EQ-0102', 'QCU-STU-IT-A', 'Organization seminar', '2026-11-12', '2026-11-13', 'returned', [
       { at: '2026-11-10T02:00:00.000Z', by: 'QCU-STU-IT-A', action: 'Requested' }, { at: '2026-11-10T04:00:00.000Z', by: 'CCS-LAB-STAFF', action: 'Approved' }, { at: '2026-11-12T00:30:00.000Z', by: 'CCS-LAB-STAFF', action: 'Handed over' }, { at: '2026-11-13T09:00:00.000Z', by: 'CCS-LAB-STAFF', action: 'Returned', note: 'Good' }], { returnedCondition: 'Good' }),
+  ]
+}
+/** Made-up CCS News stories with no cover: college, program and alumni stories, and a Chair's draft. */
+function demoNews(): NewsStory[] {
+  const story = (id: string, day: string, createdBy: string, title: string, summary: string, body: string, audience: NewsAudience, program?: string, status: NewsStory['status'] = 'published'): NewsStory => {
+    const at = `2026-${day}T01:00:00.000Z`
+    return { id, title, summary, body, audience, ...(program ? { program } : {}), status, createdBy, at, updatedAt: at, ...(status === 'published' ? { publishedAt: at } : {}) }
+  }
+  return [
+    story('NEWS-0101', '10-01', 'CCS-DEAN', 'CCS opens its new computer laboratory', 'The college\'s third computer laboratory opens this semester with forty new workstations.',
+      'This is a demo story. The College of Computer Studies opens its third computer laboratory this semester. The room has forty new workstations, a projector and a printer, and is open to all CCS classes. Book it through your professor; equipment loans go through Lab Equipment in ACCS.', 'college'),
+    story('NEWS-0102', '10-08', 'QCU-CHAIR-IT', 'BSIT students place second in a regional hackathon', 'A team of demo BSIT students built a flood alert app in 24 hours.',
+      'This is a demo story. A team of BSIT students placed second in a regional hackathon with a flood alert app built in 24 hours. The app sends a text message to registered households when a river sensor passes a set level. The team thanks their adviser and the college for the support.', 'college', 'BSIT'),
+    story('NEWS-0103', '10-12', 'QCU-SECRETARY', 'Alumni homecoming set for February', 'CCS alumni of every batch are invited to the homecoming on campus.',
+      'This is a demo story. The College of Computer Studies invites alumni of every batch to its homecoming in February. There will be a short program, talks from graduates working in the industry, and time to visit the new laboratory. Details follow in the alumni announcements.', 'alumni'),
+    story('NEWS-0104', '10-15', 'CCS-DEAN', 'Capstone defense schedule released', 'The final defense schedule for 4th year capstone groups is out.',
+      'This is a demo story. The final capstone defense schedule for this semester is out. Groups present on the dates set by their Program Chair. Graduates of past batches are welcome to sit in as guests; tell the CCS Office before the day.', 'everyone'),
+    story('NEWS-0105', '10-18', 'QCU-CHAIR-CS', 'BSCS seminar on machine learning', 'A draft story about a seminar for BSCS students.',
+      'This is a demo draft. The BSCS program will hold a seminar on machine learning for 3rd and 4th year students. The speaker and date are not set yet.', 'college', 'BSCS', 'draft'),
   ]
 }
 /** Made-up capstone papers for the demo archive, with no PDF: one published per program, and a draft. */
@@ -712,6 +743,7 @@ export function seed(includeRoster = seedRoster): Database {
     strikeSettlements: [],
     materials: [],
     papers: demoPapers(),
+    news: demoNews(),
     equipment: demoEquipment(),
     loans: demoLoans(),
     ...demoAlumni(),
