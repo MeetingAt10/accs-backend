@@ -65,6 +65,17 @@ function managed(db: Database, user: User, id: string | undefined) {
   return story
 }
 
+/**
+ * The byline: the office that wrote the story, not the person, as college news is signed. This also keeps a demo story
+ * from being credited to a real person whose account wrote it.
+ */
+function byline(db: Database, story: NewsStory) {
+  const writer = db.users.find((u) => u.id === story.createdBy)
+  if (writer && hasRole(writer, 'dean')) return 'Office of the Dean'
+  if (writer && hasRole(writer, 'secretary')) return 'CCS Office'
+  if (writer && hasRole(writer, 'chair') && writer.program) return `${writer.program} Program Chair`
+  return 'College of Computer Studies'
+}
 /** A story as this person sees it. The cover's storage key never leaves; readers get the cover route instead. */
 function storyView(db: Database, user: User, story: NewsStory, full: boolean) {
   const manage = canManageStory(user, story)
@@ -72,7 +83,7 @@ function storyView(db: Database, user: User, story: NewsStory, full: boolean) {
     id: story.id, title: story.title, summary: story.summary, ...(full ? { body: story.body } : {}),
     ...(story.program ? { program: story.program } : {}), audience: story.audience, audienceLabel: audienceLabels[story.audience],
     ...(story.publishedAt ? { publishedAt: story.publishedAt } : {}),
-    author: db.users.find((u) => u.id === story.createdBy)?.name ?? 'CCS',
+    author: byline(db, story),
     ...(story.cover ? { cover: { url: `/api/news/${story.id}/cover`, fileName: story.cover.fileName } } : {}),
     ...(manage ? {
       status: story.status, canEdit: true, updatedAt: story.updatedAt,

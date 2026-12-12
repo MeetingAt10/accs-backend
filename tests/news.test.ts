@@ -55,6 +55,9 @@ describe('reading CCS News', () => {
     expect(page.canWrite).toBe(false)
     const open = (await student.get('/api/pages/P64?id=NEWS-0102')).body.data.record
     expect(open.body).toContain('flood alert app')
+    expect(open.author).toBe('BSIT Program Chair') // the office, not the person
+    expect((await student.get('/api/pages/P64?id=NEWS-0101')).body.data.record.author).toBe('Office of the Dean')
+    expect((await (await login('QCU-ALUMNI-IT')).get('/api/pages/P64?id=NEWS-0103')).body.data.record.author).toBe('CCS Office')
     expect((await student.get('/api/pages/P64?id=NEWS-0105')).status).toBe(404)
     expect((await student.get('/api/pages/P64?status=draft')).body.data.stories).toEqual([])
   })
