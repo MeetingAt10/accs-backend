@@ -41,6 +41,8 @@ export const persisted: Record<Collection, DomainTable> = {
   photos: 'ccs_identity',
   // The Capstone Archive (proposal Phase 2). Only the archive's page and file routes name it.
   papers: 'ccs_archive',
+  // CCS News (proposal Phase 3). Only the news page and the cover routes name it.
+  news: 'ccs_news',
   // Lab Equipment (proposal). Only its pages and the daily reminders name them.
   equipment: 'ccs_laboratory',
   loans: 'ccs_laboratory',

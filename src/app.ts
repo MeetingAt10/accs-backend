@@ -22,6 +22,7 @@ import { createSessionStore, isWellFormedToken, newSessionToken, sessionIdOf, se
 import { demoUserIds, isSampleAddress, rosterUserIds, type Repository } from './store.js'
 import { recordException, requestTelemetry } from './telemetry.js'
 import { completePaperUpload, paperFileUrl, startPaperUpload } from './archive.js'
+import { completeCoverUpload, coverUrl, startCoverUpload } from './news.js'
 import { completeRequestUpload, removeRequestUpload, requestFileUrl, startRequestUpload } from './requests.js'
 import { runDailyJob, type DailyResult } from './jobs.js'
 import { currentAccountId, formerAccountIds } from './renames.js'
@@ -215,6 +216,10 @@ export function createApp(repository:Repository=createRepository({nodeEnv:env.NO
   // Capstone Archive PDFs (archive.ts): the same signed upload and confirmation, and a link only for those who may open the PDF.
   app.post('/api/archive/papers/:id/upload',async(req,res)=>{send(res,actionResponseSchema,{ok:true,message:'Upload the PDF to the address given, then confirm it.',record:await startPaperUpload(repository,res.locals.user as User,materialId.parse(req.params.id),req.body,materialStorage)})})
   app.post('/api/archive/papers/:id/upload/complete',async(req,res)=>{emptyBodySchema.parse(req.body??{});send(res,actionResponseSchema,{ok:true,message:'PDF added.',record:await completePaperUpload(repository,res.locals.user as User,materialId.parse(req.params.id),materialStorage)})})
+  // CCS News cover pictures (news.ts).
+  app.post('/api/news/:id/cover',async(req,res)=>{send(res,actionResponseSchema,{ok:true,message:'Upload the picture to the address given, then confirm it.',record:await startCoverUpload(repository,res.locals.user as User,materialId.parse(req.params.id),req.body,materialStorage)})})
+  app.post('/api/news/:id/cover/complete',async(req,res)=>{emptyBodySchema.parse(req.body??{});send(res,actionResponseSchema,{ok:true,message:'Cover picture added.',record:await completeCoverUpload(repository,res.locals.user as User,materialId.parse(req.params.id),materialStorage)})})
+  app.get('/api/news/:id/cover',async(req,res)=>{res.redirect(302,await coverUrl(repository,res.locals.user as User,materialId.parse(req.params.id),materialStorage))})
   app.get('/api/archive/papers/:id/file',async(req,res)=>{res.redirect(302,await paperFileUrl(repository,res.locals.user as User,materialId.parse(req.params.id),req.query.inline==='1',materialStorage))})
   // Request Forms attachments (requests.ts): upload and confirm a file first, then submit the request with its ID.
   app.post('/api/requests/files',async(req,res)=>{send(res,actionResponseSchema,{ok:true,message:'Upload the file to the address given, then confirm it.',record:await startRequestUpload(repository,res.locals.user as User,req.body,materialStorage)})})
