@@ -1251,7 +1251,7 @@ export async function performAction(repo:Repository,user:User,pageId:string,requ
   if(isNewsAction(request.action))return newsAction(repo,user,pageId,request,files)
   if(isLabAction(request.action))return labAction(repo,user,pageId,request)
   if(isAlumniAction(request.action))return alumniAction(repo,user,pageId,request,saveGraduates)
-  if(isRequestAction(request.action))return requestAction(repo,user,pageId,request)
+  if(isRequestAction(request.action))return requestAction(repo,user,pageId,request,files)
   // Page access first, so a request this page refuses copies no files; a refused or failed action removes its copies.
   if(fileActions.includes(request.action)&&(!canPage(user,pageId)||!actionPages[request.action]?.includes(pageId)))throw deny()
   const fileKeys=fileActions.includes(request.action)?await checkMessageFiles(repo,user,request,files):new Map<string,string>()

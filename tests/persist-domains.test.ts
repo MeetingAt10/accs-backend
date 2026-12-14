@@ -43,7 +43,7 @@ describe('where each collection is stored', () => {
       papers: 'ccs_archive',
       news: 'ccs_news',
       equipment: 'ccs_laboratory', loans: 'ccs_laboratory',
-      alumniProfiles: 'ccs_alumni', tracerRounds: 'ccs_alumni', tracerResponses: 'ccs_alumni', requestTypes: 'ccs_services', serviceRequests: 'ccs_services',
+      alumniProfiles: 'ccs_alumni', tracerRounds: 'ccs_alumni', tracerResponses: 'ccs_alumni', requestTypes: 'ccs_services', serviceRequests: 'ccs_services', requestFiles: 'ccs_services',
     })
   })
 })

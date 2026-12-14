@@ -23,6 +23,7 @@ import { demoUserIds, isSampleAddress, rosterUserIds, type Repository } from './
 import { recordException, requestTelemetry } from './telemetry.js'
 import { completePaperUpload, paperFileUrl, startPaperUpload } from './archive.js'
 import { completeCoverUpload, coverUrl, startCoverUpload } from './news.js'
+import { completeRequestUpload, removeRequestUpload, requestFileUrl, startRequestUpload } from './requests.js'
 import { runDailyJob, type DailyResult } from './jobs.js'
 import { currentAccountId, formerAccountIds } from './renames.js'
 
@@ -220,6 +221,11 @@ export function createApp(repository:Repository=createRepository({nodeEnv:env.NO
   app.post('/api/news/:id/cover/complete',async(req,res)=>{emptyBodySchema.parse(req.body??{});send(res,actionResponseSchema,{ok:true,message:'Cover picture added.',record:await completeCoverUpload(repository,res.locals.user as User,materialId.parse(req.params.id),materialStorage)})})
   app.get('/api/news/:id/cover',async(req,res)=>{res.redirect(302,await coverUrl(repository,res.locals.user as User,materialId.parse(req.params.id),materialStorage))})
   app.get('/api/archive/papers/:id/file',async(req,res)=>{res.redirect(302,await paperFileUrl(repository,res.locals.user as User,materialId.parse(req.params.id),req.query.inline==='1',materialStorage))})
+  // Request Forms attachments (requests.ts): upload and confirm a file first, then submit the request with its ID.
+  app.post('/api/requests/files',async(req,res)=>{send(res,actionResponseSchema,{ok:true,message:'Upload the file to the address given, then confirm it.',record:await startRequestUpload(repository,res.locals.user as User,req.body,materialStorage)})})
+  app.post('/api/requests/files/:fileId/complete',async(req,res)=>{emptyBodySchema.parse(req.body??{});send(res,actionResponseSchema,{ok:true,message:'File ready to attach.',record:await completeRequestUpload(repository,res.locals.user as User,materialId.parse(req.params.fileId),materialStorage)})})
+  app.delete('/api/requests/files/:fileId',async(req,res)=>{await removeRequestUpload(repository,res.locals.user as User,materialId.parse(req.params.fileId),materialStorage);send(res,actionResponseSchema,{ok:true,message:'File removed.'})})
+  app.get('/api/requests/:id/files/:fileId',async(req,res)=>{res.redirect(302,await requestFileUrl(repository,res.locals.user as User,materialId.parse(req.params.id),materialId.parse(req.params.fileId),req.query.inline==='1',materialStorage))})
   // Files in Messages: a signed upload straight to S3; the message is checked against the stored file when it is sent.
   // Files for posts use the same upload; /api/uploads is the general name and also takes MP4 and WebM videos.
   app.post('/api/uploads',async(req,res)=>{send(res,actionResponseSchema,{ok:true,message:'Upload the file to the address given, then save.',record:await startMessageUpload(res.locals.user as User,req.body,materialStorage,true)})})
